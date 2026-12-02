@@ -45,6 +45,26 @@ class PrivacyTest {
     }
 
     @Test
+    fun `no identifier is reported when the user limited ad tracking`() {
+        val identity = Identity.of("com.example.app", "abcd-1234", isLimitAdTrackingEnabled = true)
+
+        assertEquals("", identity.advertisingId)
+
+        val url =
+            AdRequest.nativeUrl(
+                tag = "tag355022",
+                key = "b37",
+                plcId = null,
+                debugMode = null,
+                options = emptyList(),
+                customParameters = emptyMap(),
+                identity = identity,
+            )
+
+        assertFalse(url.contains("_js_ifa"))
+    }
+
+    @Test
     fun `no identifier is reported under COPPA`() {
         RevJetSDK.setCOPPACompliance(true)
 

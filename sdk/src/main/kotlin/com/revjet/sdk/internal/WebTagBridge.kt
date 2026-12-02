@@ -1,9 +1,12 @@
 package com.revjet.sdk.internal
 
 import android.net.Uri
+import android.os.Build
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.annotation.RequiresApi
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
@@ -139,6 +142,16 @@ internal class WebTagBridge(
         }
 
         return false
+    }
+
+    /** Without this, Android kills the application along with the renderer. Called from Android 8. */
+    @RequiresApi(Build.VERSION_CODES.O)
+    override fun onRenderProcessGone(
+        view: WebView,
+        detail: RenderProcessGoneDetail,
+    ): Boolean {
+        tag.onRenderProcessGone(view, detail.didCrash())
+        return true
     }
 
     /** Whether the URL is the document the SDK loaded, rather than somewhere a creative points to. */

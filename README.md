@@ -35,7 +35,8 @@ import com.revjet.sdk.compose.RevJetTag  // Compose
 - **Tracking**: impressions, clicks and the creative's own tracking events.
 - **Viewability**: exposure measured from what the user can actually see, with friendly
   obstructions for app chrome that overlays ads on purpose.
-- **Privacy**: COPPA mode, and the advertising identifier only when the device allows it.
+- **Privacy**: COPPA mode, and the advertising identifier only when the user has not deleted it or
+  opted out of personalized ads.
 - **Security**: the bridge only accepts the ad document's main frame; neither creatives nor tracking
   pixels can reach private or loopback addresses; and creatives cannot navigate the ad document
   away.
@@ -90,8 +91,8 @@ repositories {
 }
 
 dependencies {
-    implementation("com.revjet:revjet-sdk:2.1.0")
-    implementation("com.revjet:revjet-sdk-compose:2.1.0")
+    implementation("com.revjet:revjet-sdk:2.1.1")
+    implementation("com.revjet:revjet-sdk-compose:2.1.1")
 }
 ```
 
@@ -387,6 +388,8 @@ exception — a network or parsing failure — for anything else.
 | --- | --- |
 | `InvalidConfiguration` | The tag or key is blank, or a custom domain is not a host name. |
 | `WebViewUnsupported` | The device's WebView cannot host a web-based tag safely. |
+| `WebViewUnavailable` | The device's WebView could not be created, as while Google Play updates it. |
+| `WebViewRenderProcessGone` | The process rendering the ad crashed or was killed. The SDK discards the web view instead of letting Android end the app; reload the tag to show an ad again. |
 | `BlockedDestination` | A click, or a hop of its redirects, leads to an address that is not publicly routable, or to a URL that is not a destination at all, such as `javascript:`. |
 | `NoRedirectURL` | The redirects of a click could not be followed. |
 | `InvalidLPFormat` | A native ad's landing page is not a valid URL. |

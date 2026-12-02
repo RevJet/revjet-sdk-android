@@ -69,9 +69,29 @@ internal class WebBasedTag(
      */
     @get:SuppressLint("SetJavaScriptEnabled")
     val webView: WebView
-        get() = createdWebView ?: createWebView().also { createdWebView = it }
+        get() =
+            createdWebView ?: createWebView().also {
+                createdWebView = it
+                onWebViewChanged?.invoke(it)
+            }
 
-    private fun createWebView(): WebView {
+    /** Told when the web view is created or discarded, so that the view showing it can follow. */
+    var onWebViewChanged: ((WebView?) -> Unit)? = null
+
+    /**
+     * @throws RevJetError.WebViewUnsupported or [RevJetError.WebViewUnavailable], never what the
+     *   WebView provider throws: that would reach the application.
+     */
+    private fun createWebView(): WebView =
+        try {
+            newWebView()
+        } catch (error: RevJetError) {
+            throw error
+        } catch (error: Exception) {
+            throw RevJetError.WebViewUnavailable(error)
+        }
+
+    private fun newWebView(): WebView {
         // Without these the SDK cannot tell the ad document apart from content inside it
         if (!hasRequiredWebViewFeatures()) throw RevJetError.WebViewUnsupported()
 
@@ -131,6 +151,27 @@ internal class WebBasedTag(
             events.onBeforeLoad()
             view.loadDataWithBaseURL("$baseUrl/", script(), "text/html", "utf-8", null)
         }
+    }
+
+    /**
+     * The renderer of [view] is gone: the view is unusable, and is discarded rather than left to
+     * take the application down with it.
+     */
+    fun onRenderProcessGone(
+        view: WebView,
+        didCrash: Boolean,
+    ) {
+        if (view !== createdWebView) return
+
+        (view.parent as? ViewGroup)?.removeView(view)
+        view.destroy()
+        createdWebView = null
+        onWebViewChanged?.invoke(null)
+
+        isReady = false
+        state.isLoaded.value = false
+        state.isLoading.value = false
+        events.onError(RevJetError.WebViewRenderProcessGone(didCrash))
     }
 
     override fun destroy() {

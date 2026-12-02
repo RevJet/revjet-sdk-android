@@ -8,7 +8,7 @@ import java.util.WeakHashMap
 /** SDK-wide configuration. */
 public object RevJetSDK {
     /** The SDK version. */
-    public val version: String = "2.1.0"
+    public val version: String = "2.1.1"
 
     /** The name the SDK reports to the ad server, which tells it apart from the iOS SDK. */
     internal val name: String = "RevJetSDK-Android"

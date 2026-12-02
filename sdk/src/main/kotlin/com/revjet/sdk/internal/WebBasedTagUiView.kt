@@ -32,20 +32,38 @@ internal class WebBasedTagUiView(
     private var tracker: ExposureTracker? = null
     private var scope: CoroutineScope? = null
 
-    /** Null where the WebView cannot host an ad safely; the tag reports why through `onError`. */
-    private val webView: WebView? =
-        try {
-            model.webView
-        } catch (_: RevJetError.WebViewUnsupported) {
-            null
-        }
+    /** Null where no WebView can host the ad; the tag reports why through `onError`. */
+    private var webView: WebView? = null
 
     init {
-        webView?.let { view ->
-            (view.parent as? ViewGroup)?.removeView(view)
-            addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        }
         addView(progress)
+
+        // A renderer that died takes its web view with it, and a reload brings a new one
+        model.onWebViewChanged = ::show
+        try {
+            show(model.webView)
+        } catch (_: RevJetError) {
+            show(null)
+        }
+    }
+
+    private fun show(view: WebView?) {
+        if (view === webView) return
+
+        tracker?.stop()
+        tracker = null
+        webView?.let { removeView(it) }
+        webView = view
+
+        if (view != null) {
+            (view.parent as? ViewGroup)?.removeView(view)
+            addView(view, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            if (scope != null) startTracking(view)
+        }
+    }
+
+    private fun startTracking(view: WebView) {
+        tracker = ExposureTracker(view) { model.notifyExposureChange(it) }.also { it.start() }
     }
 
     override fun onHostAttached() {
@@ -57,9 +75,7 @@ internal class WebBasedTagUiView(
             }
         }
 
-        webView?.let { view ->
-            tracker = ExposureTracker(view) { model.notifyExposureChange(it) }.also { it.start() }
-        }
+        webView?.let(::startTracking)
     }
 
     override fun onHostDetached() {

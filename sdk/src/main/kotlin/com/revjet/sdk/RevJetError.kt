@@ -61,4 +61,27 @@ public sealed class RevJetError(
             "This device's WebView lacks WEB_MESSAGE_LISTENER or DOCUMENT_START_SCRIPT, which the SDK " +
                 "needs to tell the ad document apart from content inside it.",
         )
+
+    /**
+     * The device's WebView could not be created, as while Google Play updates it or when it is
+     * disabled.
+     */
+    public class WebViewUnavailable(
+        cause: Throwable,
+    ) : RevJetError(
+            "The WebView could not be created: ${cause.message}",
+            cause,
+        )
+
+    /**
+     * The process rendering the ad crashed or was killed by the system.
+     *
+     * The SDK discards the ad's web view, so the application keeps running; reloading the tag
+     * shows the ad in a new one.
+     */
+    public class WebViewRenderProcessGone(
+        public val didCrash: Boolean,
+    ) : RevJetError(
+            if (didCrash) "The ad's WebView renderer crashed." else "The system killed the ad's WebView renderer.",
+        )
 }
