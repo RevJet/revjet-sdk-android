@@ -33,7 +33,8 @@ kotlin {
 dependencies {
     api(project(":sdk"))
 
-    implementation(platform(libs.compose.bom))
+    // api, so that the versions it sets reach the app's compile classpath along with compose-ui
+    api(platform(libs.compose.bom))
     api(libs.compose.ui)
     implementation(libs.compose.foundation)
     implementation(libs.androidx.lifecycle.runtime.compose)

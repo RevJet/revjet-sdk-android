@@ -23,7 +23,11 @@ import com.revjet.sdk.compose.RevJetTag  // Compose
   instance, has the listener but not document start scripts). There, a web-based tag reports
   `RevJetError.WebViewUnsupported` through `onError` and shows nothing, rather than falling back
   to a bridge that cannot tell frames apart. Native tags are unaffected.
-- Kotlin 2.4, Android Gradle Plugin 9, JDK 17.
+- An application that compiles against Android SDK 37 (`compileSdk = 37`) or later, with JDK 17.
+- Kotlin 2.3 or later in the application's build: the SDK is built with Kotlin 2.4, which Kotlin
+  2.2 cannot read. An application on the Android Gradle Plugin's built-in Kotlin may need to set a
+  newer Kotlin Gradle plugin version.
+- Building the SDK from source: Kotlin 2.4, Android Gradle Plugin 9, JDK 17.
 
 ## Features
 
@@ -43,12 +47,76 @@ import com.revjet.sdk.compose.RevJetTag  // Compose
 
 ## Installation
 
-The SDK ships as source from GitHub, so an application builds it alongside its own code and can
-read and step through it.
+### From the RevJet Maven repository
 
-### As a Gradle module
+The SDK is published to RevJet's Maven repository as `com.revjet:revjet-sdk` and
+`com.revjet:revjet-sdk-compose`. Add the repository to `settings.gradle.kts`:
 
-Add the repository next to your project — a git submodule keeps it updatable:
+```kotlin
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven("https://maven.innervate.com/releases") {
+            content { includeGroup("com.revjet") }
+        }
+    }
+}
+```
+
+`includeGroup` keeps Gradle from asking this repository for anything but the SDK. Then add the
+dependency to the application module:
+
+```kotlin
+dependencies {
+    implementation("com.revjet:revjet-sdk:2.1.2")
+
+    // or, for Compose, this one alone: it brings revjet-sdk with it
+    implementation("com.revjet:revjet-sdk-compose:2.1.2")
+}
+```
+
+<details>
+<summary>Groovy (<code>settings.gradle</code>, <code>build.gradle</code>)</summary>
+
+```groovy
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven {
+            url 'https://maven.innervate.com/releases'
+            content { includeGroup 'com.revjet' }
+        }
+    }
+}
+```
+
+```groovy
+dependencies {
+    implementation 'com.revjet:revjet-sdk:2.1.2'
+    implementation 'com.revjet:revjet-sdk-compose:2.1.2'
+}
+```
+
+</details>
+
+A project that still declares repositories in its root `build.gradle(.kts)`, under
+`allprojects { repositories { … } }`, adds the same `maven` entry there instead.
+
+The SDK's own dependencies (AndroidX, Kotlin coroutines, Google Play services' advertising ID
+client) come from `google()` and `mavenCentral()`, which Android projects already declare.
+`revjet-sdk-compose` aligns the Compose libraries it uses with the Compose BOM it was built
+against; an application with a newer Compose BOM keeps its own versions.
+
+The repository serves files only, with no directory listing, so opening
+`https://maven.innervate.com/releases` in a browser shows an error. Released versions are listed
+in [`maven-metadata.xml`](https://maven.innervate.com/releases/com/revjet/revjet-sdk/maven-metadata.xml).
+
+### From source
+
+The repository also builds as part of an application, which can then read and step through the
+SDK. Add it next to your project — a git submodule keeps it updatable:
 
 ```sh
 git submodule add https://github.com/RevJet/revjet-sdk-android.git vendor/revjet-sdk-android
@@ -74,27 +142,7 @@ dependencies {
 
 The modules build with the Android Gradle Plugin and Kotlin versions in
 [`gradle/libs.versions.toml`](gradle/libs.versions.toml); an application on older ones should
-either align, or build the SDK separately and depend on the artifacts below.
-
-### As artifacts
-
-The modules also publish as `com.revjet:revjet-sdk` and `com.revjet:revjet-sdk-compose`, which is
-the simpler route for an application that does not want the sources in its build:
-
-```sh
-./gradlew publishToMavenLocal   # or publish, against your own repository
-```
-
-```kotlin
-repositories {
-    mavenLocal()
-}
-
-dependencies {
-    implementation("com.revjet:revjet-sdk:2.1.1")
-    implementation("com.revjet:revjet-sdk-compose:2.1.1")
-}
-```
+use the Maven repository instead.
 
 ### Permissions
 
