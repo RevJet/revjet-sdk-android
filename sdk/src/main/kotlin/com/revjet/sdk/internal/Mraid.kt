@@ -34,20 +34,25 @@ internal object Mraid {
     fun script(
         context: Context,
         identity: Identity,
-    ): String {
-        val environment =
-            """
-            window.MRAID_ENV = {
-                version: '3.0',
-                sdk: ${JsLiteral.string(identity.sdkName)},
-                sdkVersion: ${JsLiteral.string(RevJetSDK.version)},
-                appId: ${JsLiteral.string(identity.appId)},
-                ifa: ${JsLiteral.string(identity.advertisingId)},
-                limitAdTracking: ${identity.isAdTrackingLimited},
-                coppa: ${RevJetSDK.isCOPPACompliant}
-            };
-            """.trimIndent()
+    ): String = environment(identity) + "\n\n" + context.assets.open(SHIM_ASSET).use { it.readBytes().decodeToString() }
 
-        return environment + "\n\n" + context.assets.open(SHIM_ASSET).use { it.readBytes().decodeToString() }
-    }
+    /** `window.MRAID_ENV`, which the tag reads its identity and the user's privacy choices from. */
+    fun environment(identity: Identity): String =
+        """
+        window.MRAID_ENV = {
+            version: '3.0',
+            sdk: ${JsLiteral.string(identity.sdkName)},
+            sdkVersion: ${JsLiteral.string(RevJetSDK.version)},
+            appId: ${JsLiteral.string(identity.appId)},
+            ifa: ${JsLiteral.string(identity.advertisingId)},
+            limitAdTracking: ${identity.isAdTrackingLimited},
+            coppa: ${identity.privacy.isCoppa},
+            gpp: ${JsLiteral.string(identity.privacy.gppString.orEmpty())},
+            gppSid: ${JsLiteral.string(identity.privacy.gppSectionIds.orEmpty())},
+            gdprApplies: ${identity.privacy.gdprApplies},
+            tcString: ${JsLiteral.string(identity.privacy.tcString.orEmpty())},
+            usPrivacy: ${JsLiteral.string(identity.privacy.usPrivacy.orEmpty())},
+            doNotSell: ${identity.privacy.doNotSell}
+        };
+        """.trimIndent()
 }

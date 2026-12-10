@@ -19,6 +19,15 @@ class MraidTest {
     private val recorder =
         """
         window.__revjetReadyState = 'not fired';
+        window.__revjetEnvironments = 0;
+        (function() {
+            var environment;
+            Object.defineProperty(window, 'MRAID_ENV', {
+                configurable: true,
+                get: function() { return environment; },
+                set: function(value) { window.__revjetEnvironments++; environment = value; }
+            });
+        })();
         (function poll() {
             if (window.mraid) {
                 window.mraid.addEventListener('ready', function() {
@@ -112,6 +121,21 @@ class MraidTest {
         assertEquals("RevJetSDK-Android", host.evaluate("window.MRAID_ENV.sdk"))
         assertEquals(RevJetSDK.version, host.evaluate("window.MRAID_ENV.sdkVersion"))
         assertEquals(context.packageName, host.evaluate("window.MRAID_ENV.appId"))
+    }
+
+    @Test
+    fun a_reload_tells_the_creative_the_current_privacy_choices_once() {
+        assertEquals("false", host.evaluate("window.MRAID_ENV.doNotSell"))
+
+        RevJetSDK.setDoNotSell(true)
+        try {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { host.tag.reload() }
+
+            assertTrue(host.evaluateUntil("window.MRAID_ENV.doNotSell", "true"))
+            assertEquals("the SDK's script runs once per document", "1", host.evaluate("window.__revjetEnvironments"))
+        } finally {
+            RevJetSDK.setDoNotSell(false)
+        }
     }
 
     @Test

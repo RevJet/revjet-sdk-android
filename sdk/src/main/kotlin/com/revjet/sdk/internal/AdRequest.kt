@@ -17,7 +17,6 @@ internal object AdRequest {
     private const val DEBUG = "debug"
     private const val SDK = "_js_sdk"
     private const val APP_ID = "_js_app_id"
-    private const val IFA = "_js_ifa"
 
     /**
      * Checks what every request is built from, which the application supplies.
@@ -63,14 +62,13 @@ internal object AdRequest {
         // The same identity the JavaScript tag reports through `MRAID_ENV`
         parameters += SDK to identity.sdkName
         parameters += APP_ID to identity.appId
-        if (identity.advertisingId.isNotEmpty()) {
-            parameters += IFA to identity.advertisingId
-        }
 
-        options
-            .filterNot { it is Option.CustomDomain }
-            .flatMap { it.queryItems }
-            .forEach { (name, value) -> parameters += name to value.stringValue }
+        val optionItems = options.filterNot { it is Option.CustomDomain }.flatMap { it.queryItems }
+        optionItems.forEach { (name, value) -> parameters += name to value.stringValue }
+
+        // The app's own parameters and options win over the consent and ad ID the SDK read
+        val appNames = optionItems.map { it.first }.toSet() + customParameters.keys
+        parameters += identity.parameters.filterNot { (name, _) -> name in appNames }
 
         customParameters.toSortedMap().forEach { (name, value) -> parameters += name to value }
 

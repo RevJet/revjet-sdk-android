@@ -68,7 +68,7 @@ class AdRequestTest {
         assertEquals("emulate", parameters["debug"])
         assertEquals("RevJetSDK-Android", parameters["_js_sdk"])
         assertEquals("com.example.app", parameters["_js_app_id"])
-        assertEquals("abcd-1234", parameters["_js_ifa"])
+        assertEquals("abcd-1234", parameters["_aaid"])
     }
 
     @Test
@@ -83,7 +83,7 @@ class AdRequestTest {
     fun `no identifier is sent when there is none to send`() {
         val parameters = query(url(identity = identity.copy(advertisingId = "")))
 
-        assertFalse(parameters.containsKey("_js_ifa"))
+        assertFalse(parameters.containsKey("_aaid"))
         assertEquals("com.example.app", parameters["_js_app_id"])
     }
 

@@ -61,7 +61,7 @@ class PrivacyTest {
                 identity = identity,
             )
 
-        assertFalse(url.contains("_js_ifa"))
+        assertFalse("the identifier is in the request under no name", url.contains("abcd-1234"))
     }
 
     @Test
@@ -91,7 +91,7 @@ class PrivacyTest {
                 identity = identity,
             )
 
-        assertFalse(url.contains("_js_ifa"))
+        assertFalse("the identifier is in the request under no name", url.contains("abcd-1234"))
         assertTrue(url.contains("_js_app_id=com.example.app"))
     }
 }

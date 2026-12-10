@@ -8,6 +8,7 @@ import com.revjet.sdk.RevJetError
 import com.revjet.sdk.logDebug
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * A tag whose ad the application renders itself, from the response reported to it.
@@ -81,6 +83,7 @@ internal class NativeTag(
     private suspend fun fetch() {
         try {
             val (advertisingId, isLimitAdTrackingEnabled) = AdvertisingId.read(context)
+            val stored = withContext(Dispatchers.IO) { PrivacySignals.stored(context) }
             val url =
                 AdRequest.nativeUrl(
                     tag = tag,
@@ -89,7 +92,7 @@ internal class NativeTag(
                     debugMode = debugMode,
                     options = options,
                     customParameters = customParameters,
-                    identity = Identity.of(context.packageName, advertisingId, isLimitAdTrackingEnabled),
+                    identity = Identity.of(context.packageName, advertisingId, isLimitAdTrackingEnabled, stored),
                 )
 
             logDebug { "Requesting $url" }

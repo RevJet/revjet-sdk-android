@@ -2,6 +2,7 @@ package com.revjet.sdk
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.revjet.sdk.internal.Identity
 import com.revjet.sdk.internal.WebBasedTag
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -35,7 +36,7 @@ class WebTagScriptTest {
                 customParameters = customParameters,
             )
 
-        return (tag.model as WebBasedTag).script()
+        return (tag.model as WebBasedTag).script(Identity.of(context.packageName, "", isLimitAdTrackingEnabled = true))
     }
 
     @Test

@@ -39,8 +39,9 @@ import com.revjet.sdk.compose.RevJetTag  // Compose
 - **Tracking**: impressions, clicks and the creative's own tracking events.
 - **Viewability**: exposure measured from what the user can actually see, with friendly
   obstructions for app chrome that overlays ads on purpose.
-- **Privacy**: COPPA mode, and the advertising identifier only when the user has not deleted it or
-  opted out of personalized ads.
+- **Privacy**: reads the consent your consent tool stores (IAB GPP, TCF v2, US Privacy) and sends it
+  with every ad request; COPPA mode; and the advertising identifier only with the user's consent. See
+  [Privacy and consent](#privacy-and-consent).
 - **Security**: the bridge only accepts the ad document's main frame; neither creatives nor tracking
   pixels can reach private or loopback addresses; and creatives cannot navigate the ad document
   away.
@@ -69,10 +70,10 @@ dependency to the application module:
 
 ```kotlin
 dependencies {
-    implementation("com.revjet:revjet-sdk:2.1.2")
+    implementation("com.revjet:revjet-sdk:2.2.0")
 
     // or, for Compose, this one alone: it brings revjet-sdk with it
-    implementation("com.revjet:revjet-sdk-compose:2.1.2")
+    implementation("com.revjet:revjet-sdk-compose:2.2.0")
 }
 ```
 
@@ -94,8 +95,8 @@ dependencyResolutionManagement {
 
 ```groovy
 dependencies {
-    implementation 'com.revjet:revjet-sdk:2.1.2'
-    implementation 'com.revjet:revjet-sdk-compose:2.1.2'
+    implementation 'com.revjet:revjet-sdk:2.2.0'
+    implementation 'com.revjet:revjet-sdk-compose:2.2.0'
 }
 ```
 
@@ -175,6 +176,10 @@ SDK-wide configuration.
   `RevJetSDK`. It also makes the application's WebViews debuggable through `chrome://inspect`, since
   WebView debugging is process-wide, so keep it to debug builds.
 - `fun setCOPPACompliance(enabled: Boolean)` — see below.
+- `fun setDoNotSell(doNotSell: Boolean)` — records the user's opt-out of the sale or sharing of their
+  personal information. See [Privacy and consent](#privacy-and-consent).
+- `fun setGPP(string: String?, sectionIds: List<Int> = emptyList())` — sets the IAB GPP string when
+  your consent tool doesn't store it; `null` uses the stored one again.
 - `fun registerFriendlyObstruction(view: View)` / `unregisterFriendlyObstruction(view: View)` /
   `clearFriendlyObstructions()` — see below.
 
@@ -216,6 +221,50 @@ class SampleApplication : Application() {
     }
 }
 ```
+
+### Privacy and consent
+
+Before every ad request the SDK reads the consent your consent management platform (CMP) stores in
+the app's default shared preferences under the IAB keys, and sends it to the ad server with native
+and web-based tags alike. There is nothing to call if your CMP writes these keys:
+
+| Key | Sent as |
+| --- | --- |
+| `IABGPP_HDR_GppString`, `IABGPP_GppSID` | `gpp`, `gpp_sid` |
+| `IABTCF_gdprApplies`, `IABTCF_TCString` | `gdpr=true` and `gdpr_consent`, only when GDPR applies |
+| `IABTCF_PurposeConsents`, `IABTCF_VendorConsents` | not sent; decide whether the advertising identifier may be |
+| `IABUSPrivacy_String` | `us_privacy` |
+
+Changes your CMP makes apply from the next ad request. For apps without a CMP, or with one that
+doesn't write the keys:
+
+```kotlin
+RevJetSDK.setDoNotSell(true)                  // the user opted out of sale or sharing
+RevJetSDK.setGPP(gppString, listOf(7))        // used instead of the stored string
+```
+
+The advertising identifier is sent (as `_aaid`) only when the user hasn't deleted it or opted out
+of personalized ads, COPPA is off, the user hasn't opted out through `setDoNotSell(true)` or the US
+Privacy string, and, where GDPR applies, the user consented to purpose 1 and to RevJet (vendor ID
+759). A GPP string is not decoded on the device: the ad server applies its opt-outs, and then
+doesn't use the identifier either.
+
+- **GDPR**: add RevJet, vendor ID 759, to your CMP's vendor list. Without consent for RevJet the
+  ad server sets no cookies and uses no personal data.
+- **US privacy laws**: an opt-out of sale, sharing or targeted advertising in the GPP string (US
+  National or a state section), a US Privacy string with an opt-out, or `setDoNotSell(true)` make
+  the ad server set no cookies and use no personal data.
+- **COPPA**: with `setCOPPACompliance(true)` the same applies, whatever the CMP stored.
+- **Opted out of personalized ads** on the device, the ad server uses no personal data, but may
+  still set cookies, for frequency capping.
+
+The most restrictive choice wins: an opt-out from any of these sources applies even when another
+one allows more.
+
+Parameters you pass in a tag's `customParameters` under the same names (`gdpr`, `gdpr_consent`,
+`gpp`, ...) take priority over the values the SDK reads. A web-based ad's creative can read the
+same signals from `window.MRAID_ENV` (`gpp`, `gppSid`, `gdprApplies`, `tcString`, `usPrivacy`,
+`doNotSell`).
 
 ### `Tag`
 

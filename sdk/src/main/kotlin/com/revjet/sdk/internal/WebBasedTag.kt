@@ -9,6 +9,7 @@ import android.net.Uri
 import android.view.ViewGroup
 import android.webkit.WebSettings
 import android.webkit.WebView
+import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.revjet.sdk.Constants
@@ -22,7 +23,9 @@ import com.revjet.sdk.jsLiteral
 import com.revjet.sdk.logDebug
 import com.revjet.sdk.queryItems
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * A tag whose creative renders in a web view, driven through MRAID.
@@ -62,6 +65,9 @@ internal class WebBasedTag(
     val baseUrl: String get() = "${Constants.HTTPS}://${options.domain}"
 
     private var createdWebView: WebView? = null
+
+    /** The `MRAID_ENV` and shim script of [createdWebView], replaced at each load. */
+    private var mraidScript: ScriptHandler? = null
 
     /**
      * The web view the ad renders in, created on first use so that a tag can be preloaded before
@@ -127,7 +133,8 @@ internal class WebBasedTag(
             state.isLoading.value = true
 
             val (advertisingId, isLimitAdTrackingEnabled) = AdvertisingId.read(context)
-            val identity = Identity.of(context.packageName, advertisingId, isLimitAdTrackingEnabled)
+            val stored = withContext(Dispatchers.IO) { PrivacySignals.stored(context) }
+            val identity = Identity.of(context.packageName, advertisingId, isLimitAdTrackingEnabled, stored)
 
             val view =
                 try {
@@ -142,14 +149,17 @@ internal class WebBasedTag(
                     return@launch
                 }
 
-            WebViewCompat.addDocumentStartJavaScript(
-                view,
-                Mraid.script(context, identity),
-                setOf(baseUrl),
-            )
+            // Replaced rather than added to, so the creative sees the privacy choices as they are now
+            mraidScript?.remove()
+            mraidScript =
+                WebViewCompat.addDocumentStartJavaScript(
+                    view,
+                    Mraid.script(context, identity),
+                    setOf(baseUrl),
+                )
 
             events.onBeforeLoad()
-            view.loadDataWithBaseURL("$baseUrl/", script(), "text/html", "utf-8", null)
+            view.loadDataWithBaseURL("$baseUrl/", script(identity), "text/html", "utf-8", null)
         }
     }
 
@@ -166,6 +176,7 @@ internal class WebBasedTag(
         (view.parent as? ViewGroup)?.removeView(view)
         view.destroy()
         createdWebView = null
+        mraidScript = null
         onWebViewChanged?.invoke(null)
 
         isReady = false
@@ -180,11 +191,16 @@ internal class WebBasedTag(
             view.destroy()
         }
         createdWebView = null
+        mraidScript = null
         super.destroy()
     }
 
-    /** The HTML the web view loads, which asks the JavaScript tag for a creative. */
-    fun script(): String {
+    /**
+     * The HTML the web view loads, which asks the JavaScript tag for a creative.
+     *
+     * @param identity is sent as tag properties, which the JavaScript tag adds to its ad request.
+     */
+    fun script(identity: Identity): String {
         val debug = debugMode?.let { "debug: ${JsLiteral.string(it.value)}," }.orEmpty()
         val customDomain =
             if (options.hasCustomDomain) {
@@ -201,7 +217,7 @@ internal class WebBasedTag(
             .replace("{{PLC_ID}}", JsLiteral.string(plcId.orEmpty()))
             .replace("{{CUSTOM_DOMAIN}}", customDomain)
             .replace("{{OPTIONS}}", formattedOptions())
-            .replace("{{CUSTOM_PARAMETERS}}", formattedCustomParameters())
+            .replace("{{CUSTOM_PARAMETERS}}", formattedCustomParameters(identity))
     }
 
     private fun template(): String = context.assets.open(TEMPLATE_ASSET).use { it.readBytes().decodeToString() }
@@ -218,8 +234,9 @@ internal class WebBasedTag(
                 "${JsLiteral.string(name)}: ${value.jsLiteral},"
             }
 
-    private fun formattedCustomParameters(): String =
-        customParameters.entries.joinToString(",\n        ") { (name, value) ->
+    /** The ad ID and privacy signals, with the app's own parameters winning over them. */
+    private fun formattedCustomParameters(identity: Identity): String =
+        (identity.parameters.toMap() + customParameters).entries.joinToString(",\n        ") { (name, value) ->
             "${JsLiteral.string(name)}: ${JsLiteral.string(value)}"
         }
 

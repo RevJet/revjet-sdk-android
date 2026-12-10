@@ -8,7 +8,7 @@ import java.util.WeakHashMap
 /** SDK-wide configuration. */
 public object RevJetSDK {
     /** The SDK version. */
-    public val version: String = "2.1.2"
+    public val version: String = "2.2.0"
 
     /** The name the SDK reports to the ad server, which tells it apart from the iOS SDK. */
     internal val name: String = "RevJetSDK-Android"
@@ -20,6 +20,20 @@ public object RevJetSDK {
     /** Read as each request is built, so it has to be set before any tag loads. */
     @Volatile
     internal var isCOPPACompliant: Boolean = false
+        private set
+
+    @Volatile
+    internal var doNotSell: Boolean = false
+        private set
+
+    /** A GPP string the app set, used instead of the stored one. */
+    internal data class Gpp(
+        val string: String,
+        val sectionIds: List<Int>,
+    )
+
+    @Volatile
+    internal var gpp: Gpp? = null
         private set
 
     /** Views that overlay ads on purpose, held weakly. */
@@ -64,6 +78,33 @@ public object RevJetSDK {
      */
     public fun setDebugEnabled(enabled: Boolean) {
         isDebugEnabled = enabled
+    }
+
+    /**
+     * Records that the user opted out of the sale or sharing of their personal information, for apps
+     * without a consent tool that writes the IAB strings.
+     *
+     * The ad server then sets no cookies and uses no personal data, and the SDK sends no advertising
+     * identifier. It applies from the next ad request.
+     */
+    public fun setDoNotSell(doNotSell: Boolean) {
+        this.doNotSell = doNotSell
+        logDebug { "Do not sell ${if (doNotSell) "enabled" else "disabled"}" }
+    }
+
+    /**
+     * Sets the IAB GPP string and its section IDs in force, for apps whose consent tool doesn't store
+     * them under `IABGPP_HDR_GppString` and `IABGPP_GppSID`.
+     *
+     * The values set here are used instead of the stored ones, section IDs included; `null` or an
+     * empty string uses the stored ones again.
+     */
+    @JvmOverloads
+    public fun setGPP(
+        string: String?,
+        sectionIds: List<Int> = emptyList(),
+    ) {
+        gpp = string?.takeIf { it.isNotEmpty() }?.let { Gpp(it, sectionIds) }
     }
 
     /**
