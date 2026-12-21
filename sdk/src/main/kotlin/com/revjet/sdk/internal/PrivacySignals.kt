@@ -25,13 +25,9 @@ internal data class PrivacySignals(
     val isCoppa: Boolean = false,
     val doNotSell: Boolean = false,
 ) {
-    /** COPPA, do not sell, or a US Privacy opt-out: no cookies, no personalization, no ad ID. */
+    /** COPPA, do not sell, or a US Privacy opt-out: no ad ID. */
     val isRestricted: Boolean
         get() = isCoppa || doNotSell || hasUsPrivacyOptOut
-
-    /** Ad tracking limited alone: no personalization and no ad ID, cookies still allowed. */
-    val isLimited: Boolean
-        get() = !isRestricted && isAdTrackingLimited
 
     val allowsAdvertisingId: Boolean
         get() = !isRestricted && !isAdTrackingLimited && (!gdprApplies || hasTcfConsent)
@@ -57,13 +53,6 @@ internal data class PrivacySignals(
                 add("lmt" to if (isAdTrackingLimited) "1" else "0")
                 add("coppa" to if (isCoppa) "1" else "0")
                 if (doNotSell) add("dns" to "1")
-
-                if (isRestricted) {
-                    add("setCookieConsent" to "false")
-                    add("dmpUserDataConsent" to "false")
-                } else if (isLimited) {
-                    add("dmpUserDataConsent" to "false")
-                }
             }
 
     companion object {

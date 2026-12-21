@@ -70,10 +70,10 @@ dependency to the application module:
 
 ```kotlin
 dependencies {
-    implementation("com.revjet:revjet-sdk:2.2.0")
+    implementation("com.revjet:revjet-sdk:2.2.1")
 
     // or, for Compose, this one alone: it brings revjet-sdk with it
-    implementation("com.revjet:revjet-sdk-compose:2.2.0")
+    implementation("com.revjet:revjet-sdk-compose:2.2.1")
 }
 ```
 
@@ -95,8 +95,8 @@ dependencyResolutionManagement {
 
 ```groovy
 dependencies {
-    implementation 'com.revjet:revjet-sdk:2.2.0'
-    implementation 'com.revjet:revjet-sdk-compose:2.2.0'
+    implementation 'com.revjet:revjet-sdk:2.2.1'
+    implementation 'com.revjet:revjet-sdk-compose:2.2.1'
 }
 ```
 

@@ -58,8 +58,6 @@ class ConsentTest {
         assertEquals(deviceId, parameters.value("_aaid"))
         assertEquals("0", parameters.value("lmt"))
         assertEquals("0", parameters.value("coppa"))
-        assertNull(parameters.value("setCookieConsent"))
-        assertNull(parameters.value("dmpUserDataConsent"))
     }
 
     @Test
@@ -68,8 +66,6 @@ class ConsentTest {
 
         assertNull(parameters.value("_aaid"))
         assertEquals("1", parameters.value("lmt"))
-        assertEquals("no personal data is used", "false", parameters.value("dmpUserDataConsent"))
-        assertNull("cookies, and so frequency capping, still work", parameters.value("setCookieConsent"))
     }
 
     @Test
@@ -81,8 +77,8 @@ class ConsentTest {
         assertNull(parameters.value("_aaid"))
         assertEquals("1", parameters.value("coppa"))
         assertEquals("1", parameters.value("lmt"))
-        assertEquals("false", parameters.value("setCookieConsent"))
-        assertEquals("false", parameters.value("dmpUserDataConsent"))
+        assertNull("the server's own parameters are never sent", parameters.value("setCookieConsent"))
+        assertNull(parameters.value("dmpUserDataConsent"))
     }
 
     // GPP
@@ -160,8 +156,6 @@ class ConsentTest {
 
         assertEquals("1YYN", parameters.value("us_privacy"))
         assertNull(parameters.value("_aaid"))
-        assertEquals("false", parameters.value("setCookieConsent"))
-        assertEquals("false", parameters.value("dmpUserDataConsent"))
     }
 
     @Test
@@ -169,7 +163,6 @@ class ConsentTest {
         val parameters = parameters(mapOf("IABUSPrivacy_String" to "1YNN"))
 
         assertEquals(deviceId, parameters.value("_aaid"))
-        assertNull(parameters.value("setCookieConsent"))
     }
 
     @Test
@@ -180,8 +173,6 @@ class ConsentTest {
 
         assertEquals("1", parameters.value("dns"))
         assertNull(parameters.value("_aaid"))
-        assertEquals("false", parameters.value("setCookieConsent"))
-        assertEquals("false", parameters.value("dmpUserDataConsent"))
     }
 
     // The app's own parameters
