@@ -16,7 +16,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
-/** Shows a native ad: whatever view the application returns for the response. */
+/** Hosts the app's view for a native ad, and reports its taps and exposure. */
 @SuppressLint("ViewConstructor")
 internal class NativeTagUiView(
     context: Context,
@@ -36,8 +36,7 @@ internal class NativeTagUiView(
     private var scope: CoroutineScope? = null
 
     /**
-     * A tap, never a touch that turns into a scroll, and observed rather than consumed so the ad's
-     * own controls keep working.
+     * Detects taps, but not scrolls. Touches are only observed, so the ad's own controls keep working.
      */
     private val gestureDetector =
         GestureDetector(
@@ -53,7 +52,7 @@ internal class NativeTagUiView(
 
     init {
         addView(progress)
-        // Consumes the touch when the ad's own view does not, so the gesture is seen through to its end
+        // Handle the touch if the ad's view doesn't, so that the rest of the gesture is received
         isClickable = true
     }
 
@@ -95,15 +94,14 @@ internal class NativeTagUiView(
         addView(content, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         progress.visibility = GONE
 
-        // The ad now has its own view, so that is what is measured
+        // Track the ad's own view from now on
         tracker?.stop()
         tracker = null
         startTracking()
     }
 
     /**
-     * Tracks the ad's own view when the application provided one, and this view otherwise — the ad
-     * may be rendered elsewhere, as the Compose wrapper does.
+     * Tracks the app's view for the ad, or this view if the ad is drawn elsewhere, as in Compose.
      */
     private fun startTracking() {
         if (!isAttachedToWindow || !model.isLoaded.value) return

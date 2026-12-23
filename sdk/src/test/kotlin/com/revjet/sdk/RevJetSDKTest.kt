@@ -15,7 +15,7 @@ class RevJetSDKTest {
 
     @Test
     fun `the SDK reports its version`() {
-        assertEquals("2.2.1", RevJetSDK.version)
+        assertEquals("2.3.0", RevJetSDK.version)
     }
 
     @Test

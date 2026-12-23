@@ -3,15 +3,18 @@ package com.revjet.sdk.sample
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -41,6 +44,8 @@ import com.revjet.sdk.Tag
 import com.revjet.sdk.TagType
 import com.revjet.sdk.compose.RevJetTag
 
+private const val LOG_TAG = "RevJetSample"
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,6 +64,31 @@ class MainActivity : ComponentActivity() {
 private fun SampleScreen() {
     val context = LocalContext.current
     var clickedUrl by remember { mutableStateOf<Uri?>(null) }
+
+    // Tags with a click whose destination is being resolved
+    var openingTags by remember { mutableStateOf(emptySet<Tag>()) }
+
+    fun clickStarted(tag: Tag) {
+        Log.d(LOG_TAG, "Click started: ${tag.tag}")
+        openingTags = openingTags + tag
+    }
+
+    fun clickResolved(
+        tag: Tag,
+        url: Uri,
+    ) {
+        Log.d(LOG_TAG, "Click resolved: ${tag.tag} to $url")
+        openingTags = openingTags - tag
+        clickedUrl = url
+    }
+
+    fun failed(
+        tag: Tag,
+        error: Throwable,
+    ) {
+        Log.w(LOG_TAG, "Ad error: ${tag.tag}: ${error.message}", error)
+        openingTags = openingTags - tag
+    }
 
     val nativeTag =
         rememberTag {
@@ -108,7 +138,15 @@ private fun SampleScreen() {
                 .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("RevJet SDK ${RevJetSDK.version}", style = MaterialTheme.typography.titleLarge)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("RevJet SDK ${RevJetSDK.version}", style = MaterialTheme.typography.titleLarge)
+
+            // Not shown over the ad, which would lower its viewability
+            if (openingTags.isNotEmpty()) CircularProgressIndicator(modifier = Modifier.size(24.dp))
+        }
 
         OutlinedButton(onClick = { context.startActivity(Intent(context, ViewsActivity::class.java)) }) {
             Text("Open the view-based sample")
@@ -117,18 +155,31 @@ private fun SampleScreen() {
         Section("Native tag, rendered by the application") {
             RevJetTag(
                 tag = nativeTag,
-                onClick = { clickedUrl = it },
+                onClick = { clickResolved(nativeTag, it) },
+                onError = { failed(nativeTag, it) },
+                onClickStart = { clickStarted(nativeTag) },
                 nativeContent = { response -> WildfirePreventionAd(response) { nativeTag.goToLP(it) } },
             )
         }
 
         // This creative is responsive: it lays itself out for the width it is given
         Section("JS tag, responsive") {
-            RevJetTag(tag = responsiveTag, onClick = { clickedUrl = it }, modifier = Modifier.height(400.dp))
+            RevJetTag(
+                tag = responsiveTag,
+                onClick = { clickResolved(responsiveTag, it) },
+                modifier = Modifier.height(400.dp),
+                onError = { failed(responsiveTag, it) },
+                onClickStart = { clickStarted(responsiveTag) },
+            )
         }
 
         Section("JS tag, preloaded") {
-            PreloadedTag(preloadedTag) { clickedUrl = it }
+            PreloadedTag(
+                tag = preloadedTag,
+                onClickStart = { clickStarted(preloadedTag) },
+                onClick = { clickResolved(preloadedTag, it) },
+                onError = { failed(preloadedTag, it) },
+            )
         }
     }
 
@@ -154,13 +205,22 @@ private fun SampleScreen() {
 @Composable
 private fun PreloadedTag(
     tag: Tag,
+    onClickStart: () -> Unit,
     onClick: (Uri) -> Unit,
+    onError: (Throwable) -> Unit,
 ) {
     val isLoaded by tag.isLoaded.collectAsStateWithLifecycle()
     val isLoading by tag.isLoading.collectAsStateWithLifecycle()
 
     when {
-        isLoaded -> RevJetTag(tag = tag, onClick = onClick, modifier = Modifier.height(270.dp))
+        isLoaded ->
+            RevJetTag(
+                tag = tag,
+                onClick = onClick,
+                modifier = Modifier.height(270.dp),
+                onError = onError,
+                onClickStart = onClickStart,
+            )
 
         isLoading -> CircularProgressIndicator(modifier = Modifier.padding(16.dp))
 

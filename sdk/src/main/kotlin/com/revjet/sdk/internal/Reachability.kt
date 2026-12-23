@@ -8,10 +8,10 @@ import android.os.Looper
 import com.revjet.sdk.logDebug
 
 /**
- * Tells a tag when the network comes back, so an ad that could not load is requested again.
+ * Notifies a tag when the network returns, so that a failed ad can be requested again.
  *
- * The state at registration is read up front rather than taken from the first callback: Android
- * sends none while there is no network, so the first one may be the very change being waited for.
+ * The initial state is read at registration, not from the first callback: without a network, Android
+ * sends no initial callback, so the first one may already be the network returning.
  */
 internal class Reachability(
     context: Context,
@@ -46,7 +46,7 @@ internal class Reachability(
         isRegistered = false
     }
 
-    /** Callbacks arrive on a binder thread, and the tag is confined to the main one. */
+    /** Callbacks arrive on a binder thread, but the tag must be used from the main thread. */
     private fun report(isAvailable: Boolean) {
         handler.post {
             if (transitions.update(isAvailable)) onRestored()
@@ -61,11 +61,11 @@ internal class Reachability(
         }
 }
 
-/** Whether a change of connectivity brought the network back. */
+/** Detects when a connectivity change restores the network. */
 internal class NetworkTransitions(
     private var isAvailable: Boolean,
 ) {
-    /** @return `true` when the network was down and is now available. */
+    /** @return `true` if the network was unavailable and is now available. */
     fun update(isAvailable: Boolean): Boolean {
         val isRestored = isAvailable && !this.isAvailable
         this.isAvailable = isAvailable

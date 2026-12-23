@@ -1,36 +1,53 @@
 package com.revjet.sdk.internal
 
+import com.revjet.sdk.RevJetError
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.InetAddress
 import java.net.URI
 
 /**
- * Decides whether the SDK may send a request to a URL.
+ * Decides whether the SDK can send a request to a URL.
  *
- * Content shown by the SDK chooses the URL of a click, so the SDK refuses to reach anything that
- * is not publicly routable. Hosts are resolved rather than compared as text, which also covers the
- * alternative numeric forms of an address, such as `127.1` or `2130706433`.
+ * Creatives choose the URL of a click, so the SDK only connects to publicly routable addresses. Hosts
+ * are resolved before they are checked, which also covers alternative forms of an address, such as
+ * `127.1` or `2130706433`.
  */
 internal object RequestDestination {
     private val allowedSchemes = setOf("http", "https")
 
-    /** Whether a request may be sent to the URL. */
+    /** Whether the SDK can send a request to the URL. */
     suspend fun isAllowed(url: String): Boolean =
-        withContext(Dispatchers.IO) {
-            val host =
-                runCatching { URI(url) }.getOrNull()?.let { uri ->
-                    if (uri.scheme?.lowercase() !in allowedSchemes) return@withContext false
-                    uri.host
-                }
-
-            if (host.isNullOrEmpty()) return@withContext false
-
-            val addresses = runCatching { InetAddress.getAllByName(host) }.getOrNull()
-            if (addresses.isNullOrEmpty()) return@withContext false
-
-            addresses.all { isPubliclyRoutable(it) }
+        try {
+            check(url)
+            true
+        } catch (_: RevJetError) {
+            false
         }
+
+    /**
+     * Checks that the SDK can send a request to the URL.
+     *
+     * @throws RevJetError.BlockedDestination if the URL isn't allowed.
+     * @throws RevJetError.NoRedirectURL if its host can't be resolved, as when the device is offline.
+     */
+    suspend fun check(url: String) {
+        withContext(Dispatchers.IO) {
+            val uri = runCatching { URI(url) }.getOrNull()
+            val host = uri?.host
+            if (host.isNullOrEmpty() || uri.scheme?.lowercase() !in allowedSchemes) {
+                throw RevJetError.BlockedDestination(url)
+            }
+
+            val addresses =
+                runCatching { InetAddress.getAllByName(host) }
+                    .getOrElse { throw RevJetError.NoRedirectURL(it) }
+
+            if (addresses.isEmpty() || !addresses.all { isPubliclyRoutable(it) }) {
+                throw RevJetError.BlockedDestination(url)
+            }
+        }
+    }
 
     private fun isPubliclyRoutable(address: InetAddress): Boolean {
         val bytes = address.address
@@ -70,7 +87,7 @@ internal object RequestDestination {
     }
 
     private fun isPubliclyRoutable(bytes: ByteArray): Boolean {
-        // An IPv4 mapped or compatible address carries the address in its last four bytes
+        // IPv4-mapped and IPv4-compatible addresses store the IPv4 address in the last four bytes
         val prefix = bytes.take(12)
         val isMapped =
             prefix.take(10).all { it == 0.toByte() } &&
@@ -80,7 +97,7 @@ internal object RequestDestination {
         if (isMapped || prefix.all { it == 0.toByte() }) {
             val value = bytes.copyOfRange(12, 16).toIPv4()
 
-            // `::` and `::1` are the unspecified and loopback addresses
+            // `::` is the unspecified address, and `::1` is the loopback address
             return if (value <= 1L) false else isPubliclyRoutable(value)
         }
 

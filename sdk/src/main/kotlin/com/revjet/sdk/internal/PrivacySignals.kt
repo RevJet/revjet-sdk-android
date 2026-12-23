@@ -4,46 +4,48 @@ import android.content.Context
 import com.revjet.sdk.RevJetSDK
 
 /**
- * The user's privacy choices at the time of an ad request: what the app's consent tool (CMP) stored
- * under the IAB keys, and what the app set through [RevJetSDK].
+ * The user's privacy choices at the time of an ad request.
+ *
+ * Combines the IAB values stored by the app's consent management platform (CMP) with the values set
+ * through [RevJetSDK].
  */
 internal data class PrivacySignals(
-    /** IAB GPP string (`IABGPP_HDR_GppString`). */
+    /** The IAB GPP string (`IABGPP_HDR_GppString`). */
     val gppString: String? = null,
-    /** GPP section IDs in force, comma-separated (`IABGPP_GppSID` uses underscores). */
+    /** The IDs of the GPP sections that apply, comma-separated (`IABGPP_GppSID` uses underscores). */
     val gppSectionIds: String? = null,
     /** Whether GDPR applies (`IABTCF_gdprApplies`). */
     val gdprApplies: Boolean = false,
-    /** IAB TCF v2 string (`IABTCF_TCString`). */
+    /** The IAB TCF v2 string (`IABTCF_TCString`). */
     val tcString: String? = null,
-    /** Purpose 1 and RevJet's vendor consent, read from the CMP's pre-parsed TCF keys. */
+    /** Whether the user consented to purpose 1 and to RevJet, from the TCF keys the CMP stores. */
     val hasTcfConsent: Boolean = false,
-    /** IAB US Privacy string (`IABUSPrivacy_String`), deprecated by IAB but still written by CMPs. */
+    /** The IAB US Privacy string (`IABUSPrivacy_String`). Deprecated by IAB, but still used by CMPs. */
     val usPrivacy: String? = null,
-    /** Limit ad tracking, COPPA, or no identifier on the device. */
+    /** Whether ad tracking is limited, by the user, by COPPA mode, or because there is no identifier. */
     val isAdTrackingLimited: Boolean = false,
     val isCoppa: Boolean = false,
     val doNotSell: Boolean = false,
 ) {
-    /** COPPA, do not sell, or a US Privacy opt-out: no ad ID. */
+    /** Whether COPPA mode, do not sell, or a US Privacy opt-out rules out the advertising identifier. */
     val isRestricted: Boolean
         get() = isCoppa || doNotSell || hasUsPrivacyOptOut
 
     val allowsAdvertisingId: Boolean
         get() = !isRestricted && !isAdTrackingLimited && (!gdprApplies || hasTcfConsent)
 
-    /** The third character of a US Privacy string is the sale opt-out, `1YYN` for example. */
+    /** The third character of a US Privacy string is the sale opt-out, as in `1YYN`. */
     private val hasUsPrivacyOptOut: Boolean
         get() = usPrivacy?.getOrNull(2)?.uppercaseChar() == 'Y'
 
-    /** The signals as ad request parameters, in the names the ad server reads. */
+    /** The choices as ad request parameters. */
     val parameters: List<Pair<String, String>>
         get() =
             buildList {
                 gppString?.let { add("gpp" to it) }
                 gppSectionIds?.let { add("gpp_sid" to it) }
 
-                // Only when GDPR applies: without a gdpr key the GPP string decides
+                // Sent only if GDPR applies: without a `gdpr` parameter, the ad server uses the GPP string
                 if (gdprApplies) {
                     add("gdpr" to "true")
                     tcString?.let { add("gdpr_consent" to it) }
@@ -60,8 +62,9 @@ internal data class PrivacySignals(
         const val VENDOR_ID: Int = 759
 
         /**
-         * What CMPs store, in the application's default shared preferences. Blocking on first use,
-         * so read it off the main thread.
+         * The app's default shared preferences, where CMPs store their values.
+         *
+         * The first access blocks, so don't call this from the main thread.
          */
         fun stored(context: Context): Map<String, *> =
             context
@@ -77,7 +80,7 @@ internal data class PrivacySignals(
         ): PrivacySignals {
             fun string(key: String): String? = (stored[key] as? String)?.takeIf { it.isNotEmpty() }
 
-            // CMPs store it as a number, and some as a string
+            // Some CMPs store this value as a number, others as a string
             val gdprApplies =
                 when (val value = stored["IABTCF_gdprApplies"]) {
                     is Number -> value.toInt() == 1
@@ -106,7 +109,7 @@ internal data class PrivacySignals(
             )
         }
 
-        /** Whether a TCF binary string, `"0101..."`, has a `1` at the 1-based [position]. */
+        /** Whether a TCF binary string, such as `"0101..."`, has a `1` at the given 1-based [position]. */
         private fun String?.isConsented(position: Int): Boolean = this?.getOrNull(position - 1) == '1'
     }
 }

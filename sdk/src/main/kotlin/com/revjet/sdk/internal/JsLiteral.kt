@@ -4,7 +4,7 @@ internal object JsLiteral {
     /**
      * The string as a single-quoted JavaScript literal, escaped for an inline `<script>`.
      *
-     * The backslash has to be escaped first, or it would escape the escapes added after it.
+     * Backslashes are escaped first, so that the other escapes aren't escaped twice.
      */
     fun string(value: String): String {
         val escaped =

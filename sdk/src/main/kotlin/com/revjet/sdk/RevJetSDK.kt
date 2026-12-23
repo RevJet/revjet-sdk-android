@@ -8,16 +8,16 @@ import java.util.WeakHashMap
 /** SDK-wide configuration. */
 public object RevJetSDK {
     /** The SDK version. */
-    public val version: String = "2.2.1"
+    public val version: String = "2.3.0"
 
-    /** The name the SDK reports to the ad server, which tells it apart from the iOS SDK. */
+    /** The SDK name reported to the ad server. It differs from the iOS SDK's name. */
     internal val name: String = "RevJetSDK-Android"
 
     @Volatile
     internal var isDebugEnabled: Boolean = false
         private set
 
-    /** Read as each request is built, so it has to be set before any tag loads. */
+    /** Read when each request is built, so it must be set before any tag loads. */
     @Volatile
     internal var isCOPPACompliant: Boolean = false
         private set
@@ -26,7 +26,11 @@ public object RevJetSDK {
     internal var doNotSell: Boolean = false
         private set
 
-    /** A GPP string the app set, used instead of the stored one. */
+    @Volatile
+    internal var clickTimeoutMillis: Long = 10_000
+        private set
+
+    /** A GPP string set by the app. It replaces the stored one. */
     internal data class Gpp(
         val string: String,
         val sectionIds: List<Int>,
@@ -36,18 +40,17 @@ public object RevJetSDK {
     internal var gpp: Gpp? = null
         private set
 
-    /** Views that overlay ads on purpose, held weakly. */
+    /** Registered views, held weakly. */
     private val friendlyObstructions: MutableSet<View> =
         Collections.newSetFromMap(WeakHashMap<View, Boolean>())
 
     /**
-     * Declares a view that is expected to overlay ads, so that it is not counted against the
-     * viewability of an ad underneath it.
+     * Excludes a view that overlays ads from viewability measurement.
      *
-     * Use it for app chrome that cannot be avoided, such as a floating action button or a player's
-     * controls. Views inside a registered view are covered as well.
+     * Use it for controls that must sit on top of an ad, such as a floating action button. The view's
+     * children are excluded too.
      *
-     * @param view is held weakly, so a view that goes away needs no clean-up.
+     * @param view the view overlaying the ad. The SDK keeps a weak reference to it.
      */
     @MainThread
     public fun registerFriendlyObstruction(view: View) {
@@ -55,37 +58,53 @@ public object RevJetSDK {
         logDebug { "Registered friendly obstruction: ${view.javaClass.simpleName}" }
     }
 
-    /** Stops treating a view as a friendly obstruction. */
+    /** Includes a registered view in viewability measurement again. */
     @MainThread
     public fun unregisterFriendlyObstruction(view: View) {
         friendlyObstructions.remove(view)
     }
 
-    /** Stops treating any view as a friendly obstruction. */
+    /** Includes all registered views in viewability measurement again. */
     @MainThread
     public fun clearFriendlyObstructions() {
         friendlyObstructions.clear()
     }
 
-    /** Whether the view was declared as overlaying ads on purpose. */
+    /** Whether the view is registered as a friendly obstruction. */
     internal fun isFriendlyObstruction(view: View): Boolean = friendlyObstructions.contains(view)
 
     /**
-     * Logs what the SDK does to Logcat, under the tag `RevJetSDK`.
+     * Turns debug mode on or off.
      *
-     * It also makes every WebView in the application debuggable through `chrome://inspect` —
-     * WebView debugging is process-wide — so leave it off in release builds.
+     * In debug mode, the SDK logs its activity to Logcat under the tag `RevJetSDK`, and every WebView in
+     * the app can be inspected at `chrome://inspect`. Don't enable it in release builds.
      */
     public fun setDebugEnabled(enabled: Boolean) {
         isDebugEnabled = enabled
     }
 
     /**
-     * Records that the user opted out of the sale or sharing of their personal information, for apps
-     * without a consent tool that writes the IAB strings.
+     * Sets the time limit for resolving a click's destination. The default is 10 seconds.
      *
-     * The ad server then sets no cookies and uses no personal data, and the SDK sends no advertising
-     * identifier. It applies from the next ad request.
+     * A click that takes longer ends in `onError` with [RevJetError.ClickTimedOut].
+     *
+     * @param milliseconds the time limit. Values of zero or less are ignored.
+     */
+    public fun setClickTimeoutMillis(milliseconds: Long) {
+        if (milliseconds <= 0) {
+            logDebug { "Ignoring a click timeout of $milliseconds ms" }
+            return
+        }
+
+        clickTimeoutMillis = milliseconds
+    }
+
+    /**
+     * Records whether the user opted out of the sale or sharing of their personal information.
+     *
+     * Use this method if your app doesn't have a consent management platform (CMP) that stores the IAB
+     * strings. After an opt-out, the SDK doesn't send the advertising identifier, and the ad server
+     * doesn't set cookies or use personal data. Changes apply from the next ad request.
      */
     public fun setDoNotSell(doNotSell: Boolean) {
         this.doNotSell = doNotSell
@@ -93,11 +112,11 @@ public object RevJetSDK {
     }
 
     /**
-     * Sets the IAB GPP string and its section IDs in force, for apps whose consent tool doesn't store
-     * them under `IABGPP_HDR_GppString` and `IABGPP_GppSID`.
+     * Sets the IAB GPP string and the IDs of the sections that apply.
      *
-     * The values set here are used instead of the stored ones, section IDs included; `null` or an
-     * empty string uses the stored ones again.
+     * Use this method if your consent management platform (CMP) doesn't store them under
+     * `IABGPP_HDR_GppString` and `IABGPP_GppSID`. These values replace the stored ones, including the
+     * section IDs. Pass `null` or an empty string to use the stored values again.
      */
     @JvmOverloads
     public fun setGPP(
@@ -108,11 +127,11 @@ public object RevJetSDK {
     }
 
     /**
-     * Configures compliance with the Children's Online Privacy Protection Act.
+     * Marks the app as directed to children under COPPA, the Children's Online Privacy Protection Act.
      *
-     * When enabled, the SDK reports no advertising identifier and limited ad tracking, for native
-     * and web-based tags alike, and tells the creative that the app is child-directed. Requests are
-     * built as a tag loads, so set it before any does.
+     * When enabled, the SDK withholds the advertising identifier, reports ad tracking as limited, and
+     * tells the ad server and the creative that the app is child-directed. Call this method before any
+     * tag loads.
      *
      * @param enabled `true` for a child-directed app.
      */

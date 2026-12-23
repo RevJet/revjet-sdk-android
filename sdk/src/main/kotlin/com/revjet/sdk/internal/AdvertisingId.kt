@@ -6,7 +6,7 @@ import com.revjet.sdk.logDebug
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** The device's advertising identifier, as reported by Google Play services. */
+/** The device's advertising identifier, from Google Play services. */
 internal object AdvertisingId {
     private data class Reading(
         val id: String,
@@ -17,10 +17,10 @@ internal object AdvertisingId {
     private var cached: Reading? = null
 
     /**
-     * Reads the identifier, blocking, so it is confined to [Dispatchers.IO] and cached per process.
+     * Reads the identifier on [Dispatchers.IO], because the call blocks, and caches it for the process.
      *
-     * A device without Play services reports no identifier and limited tracking, rather than
-     * failing the ad request.
+     * Without Google Play services, there is no identifier and tracking is reported as limited. The ad
+     * request still goes ahead.
      */
     suspend fun read(context: Context): Pair<String, Boolean> =
         withContext(Dispatchers.IO) {

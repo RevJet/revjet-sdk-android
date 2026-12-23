@@ -16,16 +16,15 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import java.lang.ref.WeakReference
 
 /**
- * Watches how much of a view the user can see, and reports it when it changes.
+ * Tracks how much of a view is visible and reports changes.
  *
- * Three things drive a check: the view tree redrawing or scrolling, a poll for changes nothing
- * reports — a view can stop being visible because something above it moved — and the ad's
- * activity leaving the foreground, which makes the ad invisible however the view tree looks.
+ * Exposure is checked when the view tree is drawn or scrolled, when the ad's activity leaves the
+ * foreground, and periodically. The periodic check detects changes that trigger no callback, such as an
+ * ancestor moving.
  *
- * MRAID 3.0 §4.1.1 asks for a change to reach the creative within 200 ms, and for a poll at least
- * five times a second; §7.5 counts an activity as in the foreground from `onResume` to `onPause`.
- * A change can wait a whole period for its check, then travel to the creative, so the period is
- * half the allowance rather than all of it.
+ * MRAID 3.0 §4.1.1 requires at least five checks per second, and changes to be delivered within 200 ms.
+ * The period is half of that, to leave time for delivery. According to §7.5, an activity is in the
+ * foreground from `onResume` to `onPause`.
  */
 internal class ExposureTracker(
     view: View,
@@ -36,10 +35,11 @@ internal class ExposureTracker(
     private val handler = Handler(Looper.getMainLooper())
 
     /**
-     * Whose lifecycle decides the foreground; the process's where the view has no activity.
+     * The lifecycle that determines whether the ad is in the foreground: the activity's, or the
+     * process's if the view has no activity.
      *
-     * Found through the view's parents once it is attached: a web view is built on the application
-     * context, so that a tag can be preloaded before there is a screen for it.
+     * The activity is found through the view's parents after it is attached. The WebView can't provide
+     * it, because it uses the application context to support preloading.
      */
     private var host: WeakReference<Activity>? = null
 
@@ -97,7 +97,7 @@ internal class ExposureTracker(
             }
         }
 
-    /** Starts watching. Repeated calls are ignored, so the observers are installed once. */
+    /** Starts tracking. Calling this method again has no effect. */
     fun start() {
         if (isTracking) return
 
@@ -147,7 +147,7 @@ internal class ExposureTracker(
         isForeground = false
         stopPolling()
 
-        // Whatever the view tree says, an activity that is not in the foreground shows nothing
+        // Nothing is visible while the activity isn't in the foreground
         onChange(ExposureData.ZERO)
     }
 
@@ -158,7 +158,7 @@ internal class ExposureTracker(
 
     private fun stopPolling() = handler.removeCallbacks(poll)
 
-    /** A pre-draw fires per frame, so checks are spaced out by [periodMs]; the poll catches the rest. */
+    /** Limits checks to one per [periodMs], because pre-draw is called for every frame. */
     private fun checkIfDue() {
         val now = SystemClock.uptimeMillis()
         if (now - lastCheckMs < periodMs) return
@@ -180,10 +180,10 @@ internal class ExposureTracker(
     }
 }
 
-/** The activity showing the view, from the nearest of its parents whose context is one. */
+/** The activity that shows the view, from the nearest parent with an activity context. */
 private fun View.hostActivity(): Activity? =
     generateSequence(this) { it.parent as? View }.firstNotNullOfOrNull { it.context.findActivity() }
 
-/** The activity a context belongs to, through any wrappers around it. */
+/** The activity of a context, unwrapping any context wrappers. */
 private fun Context.findActivity(): Activity? =
     generateSequence(this) { (it as? ContextWrapper)?.baseContext }.firstNotNullOfOrNull { it as? Activity }

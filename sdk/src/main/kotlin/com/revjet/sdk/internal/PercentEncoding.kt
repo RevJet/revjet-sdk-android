@@ -3,10 +3,10 @@ package com.revjet.sdk.internal
 private const val UNRESERVED = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
 
 /**
- * The string percent-encoded for use as a URL query parameter.
+ * Percent-encodes the string for a URL query parameter.
  *
- * Everything outside the unreserved set is encoded, and a space becomes `%20` rather than `+`,
- * which is only valid in form bodies.
+ * Encodes everything except unreserved characters. A space becomes `%20`, because `+` is valid only in
+ * form bodies.
  */
 internal fun String.percentEncoded(): String {
     val encoded = StringBuilder(length)

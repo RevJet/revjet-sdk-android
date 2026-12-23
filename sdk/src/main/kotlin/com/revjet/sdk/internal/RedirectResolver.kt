@@ -7,11 +7,11 @@ import kotlinx.coroutines.withContext
 import java.net.URI
 
 /**
- * Follows a click URL to the destination the ad server resolves it to.
+ * Follows a click's redirects to its final URL.
  *
- * The redirects are followed here rather than by the platform, so that every hop can be checked:
- * the chain is chosen by whoever answers the request. A destination outside the web — an app
- * store, a deep link, a phone number — ends the chain, and is handed over without being requested.
+ * Redirects are followed here instead of by the platform, so that each one can be checked: they are
+ * controlled by the servers that answer. A redirect to a non-web URL, such as an app store, deep, or
+ * phone link, ends the chain. The app receives that URL, and it isn't requested.
  */
 internal object RedirectResolver {
     private const val MAX_HOPS = 10
@@ -19,20 +19,22 @@ internal object RedirectResolver {
     private val webSchemes = setOf("http", "https")
 
     /**
-     * Schemes that are never where a click leads. `intent:` among them: `ACTION_VIEW` cannot open
-     * it, and parsing it into an `Intent` is how an app lets an ad start its private components.
+     * Schemes that are never valid click destinations.
+     *
+     * `intent:` is blocked because `ACTION_VIEW` can't open it, and an app that parses it into an `Intent`
+     * would let an ad start its private components.
      */
     private val refusedSchemes = setOf("javascript", "file", "content", "data", "blob", "about", "intent")
 
     /**
-     * @return the URL the chain ends at.
-     * @throws RevJetError.BlockedDestination when the URL, or a hop of its chain, is not publicly
-     *   routable, or is not a destination at all.
-     * @throws RevJetError.NoRedirectURL when the chain cannot be followed.
+     * @return the final URL.
+     * @throws RevJetError.BlockedDestination if the URL or one of its redirects isn't publicly routable,
+     *   or isn't a valid click destination.
+     * @throws RevJetError.NoRedirectURL if the redirects can't be followed.
      */
     suspend fun resolve(url: String): String {
         if (!isWeb(url)) return outsideTheWeb(url)
-        if (!RequestDestination.isAllowed(url)) throw RevJetError.BlockedDestination(url)
+        RequestDestination.check(url)
 
         return withContext(Dispatchers.IO) {
             var current = url
@@ -46,11 +48,7 @@ internal object RedirectResolver {
                 val next = next(current, location)
                 if (!isWeb(next)) return@withContext outsideTheWeb(next)
 
-                if (!RequestDestination.isAllowed(next)) {
-                    logDebug { "Refusing to follow a redirect to $next" }
-                    throw RevJetError.BlockedDestination(next)
-                }
-
+                RequestDestination.check(next)
                 current = next
             }
 
@@ -59,10 +57,9 @@ internal object RedirectResolver {
     }
 
     /**
-     * Where a redirect from [current] to [location] leads: `location` itself when it is absolute,
-     * whatever its scheme, and resolved against `current` otherwise.
+     * Returns the URL a redirect leads to. A relative [location] is resolved against [current].
      *
-     * @throws RevJetError.NoRedirectURL when `location` is not a URL.
+     * @throws RevJetError.NoRedirectURL if [location] isn't a valid URL.
      */
     fun next(
         current: String,
@@ -73,7 +70,7 @@ internal object RedirectResolver {
 
     private fun isWeb(url: String): Boolean = scheme(url) in webSchemes
 
-    /** A destination the SDK does not request: handed over, unless it is not a destination at all. */
+    /** Returns a non-web URL unchanged, or throws if it isn't a valid click destination. */
     private fun outsideTheWeb(url: String): String {
         val scheme = scheme(url)
         if (scheme == null || scheme in refusedSchemes) {
@@ -86,7 +83,7 @@ internal object RedirectResolver {
 
     private fun scheme(url: String): String? = runCatching { URI(url.trim()).scheme?.lowercase() }.getOrNull()
 
-    /** The `Location` of a redirect, or `null` when the response is the destination. */
+    /** The redirect's `Location` header, or `null` if the response isn't a redirect. */
     private fun locationOf(url: String): String? {
         val connection = Http.open(url).apply { instanceFollowRedirects = false }
 

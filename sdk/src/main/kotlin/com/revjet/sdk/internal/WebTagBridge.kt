@@ -14,7 +14,7 @@ import com.revjet.sdk.RevJetError
 import com.revjet.sdk.logDebug
 import org.json.JSONObject
 
-/** The events the ad document reports to the SDK. */
+/** The events that the ad document sends to the SDK. */
 internal enum class BridgeEvent(
     val eventName: String,
 ) {
@@ -33,10 +33,10 @@ internal enum class BridgeEvent(
 }
 
 /**
- * Carries what the ad document reports, and decides what it is allowed to do.
+ * Handles messages and navigation from the ad document.
  *
- * Both halves are security boundaries: a message is accepted from the ad document's main frame
- * only, and navigation away from that document is refused.
+ * This class is a security boundary: it accepts messages only from the main frame of the ad document,
+ * and doesn't let the document navigate to another page.
  */
 internal class WebTagBridge(
     private val tag: WebBasedTag,
@@ -66,8 +66,8 @@ internal class WebTagBridge(
     }
 
     /**
-     * A subframe inherits the ad document's origin, so the frame itself is what separates the
-     * SDK's own script from creative content running in an iframe.
+     * Subframes inherit the document's origin, so checking the origin isn't enough: only the main frame
+     * is trusted.
      */
     private fun isFromAdDocument(
         sourceOrigin: Uri,
@@ -127,13 +127,13 @@ internal class WebTagBridge(
     ): Boolean {
         val url = request.url?.toString().orEmpty()
 
-        // A tap on a link is the click channel, and Android reports the gesture
+        // A tap on a link is a click. Android reports whether a gesture started the navigation
         if (request.hasGesture() && request.isForMainFrame) {
             tag.openClick(url)
             return true
         }
 
-        // Creative content renders in subframes, only the ad document itself is restricted
+        // Creatives render in subframes, which can navigate freely
         if (!request.isForMainFrame) return false
 
         if (!isAdDocument(request.url)) {
@@ -144,7 +144,7 @@ internal class WebTagBridge(
         return false
     }
 
-    /** Without this, Android kills the application along with the renderer. Called from Android 8. */
+    /** Without this override, Android stops the app when the renderer crashes. Requires Android 8. */
     @RequiresApi(Build.VERSION_CODES.O)
     override fun onRenderProcessGone(
         view: WebView,
@@ -154,7 +154,7 @@ internal class WebTagBridge(
         return true
     }
 
-    /** Whether the URL is the document the SDK loaded, rather than somewhere a creative points to. */
+    /** Whether the URL belongs to the ad document loaded by the SDK. */
     private fun isAdDocument(url: Uri?): Boolean {
         val expected = Uri.parse(tag.baseUrl)
 

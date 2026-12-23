@@ -3,9 +3,9 @@ package com.revjet.sdk.internal
 import android.content.Context
 import com.revjet.sdk.RevJetSDK
 
-/** The MRAID environment and shim injected into the ad document. */
+/** The MRAID environment and API injected into the ad document. */
 internal object Mraid {
-    /** The state of the ad container, as MRAID names them. */
+    /** The state of the ad container, as defined by MRAID. */
     enum class ViewState(
         val value: String,
     ) {
@@ -15,7 +15,7 @@ internal object Mraid {
         HIDDEN("hidden"),
     }
 
-    /** Where the ad sits, as MRAID names it. */
+    /** The placement type of the ad, as defined by MRAID. */
     enum class PlacementType(
         val value: String,
     ) {
@@ -26,17 +26,16 @@ internal object Mraid {
     private const val SHIM_ASSET = "revjet/mraid.js"
 
     /**
-     * The script to run at document start: the environment the tag reads, then the shim.
+     * The script to run at document start: the environment, then the MRAID API.
      *
-     * The environment is built here rather than in the asset because its values are read from the
-     * device at load time.
+     * The environment is built here instead of in the asset, because its values are read at load time.
      */
     fun script(
         context: Context,
         identity: Identity,
     ): String = environment(identity) + "\n\n" + context.assets.open(SHIM_ASSET).use { it.readBytes().decodeToString() }
 
-    /** `window.MRAID_ENV`, which the tag reads its identity and the user's privacy choices from. */
+    /** `window.MRAID_ENV`, which provides information about the SDK and the user's privacy choices. */
     fun environment(identity: Identity): String =
         """
         window.MRAID_ENV = {

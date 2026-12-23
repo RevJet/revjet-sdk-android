@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * A tag whose ad the application renders itself, from the response reported to it.
+ * A tag whose ad is drawn by the app.
  */
 internal class NativeTag(
     context: Context,
@@ -36,13 +36,13 @@ internal class NativeTag(
 ) : TagModel(context, events, reloadsOnReachable, scope) {
     private val _response = MutableStateFlow<NativeTagResponse?>(null)
 
-    /** The ad that was received, for the view layer to render. */
+    /** The loaded ad, for the app to draw. */
     val response: StateFlow<NativeTagResponse?> = _response.asStateFlow()
 
     /**
-     * The events already reported, so that each fires once per load.
+     * Events already reported, so that each is reported once per ad.
      *
-     * Read and written on the main thread only, alongside the timers below.
+     * Must be accessed from the main thread, like the timers below.
      */
     private val firedEvents = mutableSetOf<VisibilityEvent>()
 
@@ -53,12 +53,11 @@ internal class NativeTag(
     private var lastTapLocation: Pair<Float, Float>? = null
 
     override fun load() {
-        // The reset has to be in place before the response can arrive
+        // Reset the state before the response can arrive
         scope.launch {
             firedEvents.clear()
 
-            // Each ad is measured on its own: what the previous one accrued, and where it was
-            // tapped, say nothing about this one
+            // Viewable time and tap location belong to the previous ad
             stopTimers()
             viewableMillis = 0
             lastTapLocation = null
@@ -70,7 +69,7 @@ internal class NativeTag(
 
             fetch()
 
-            // An ad replacing one already on screen is visible from the moment it arrives
+            // If the previous ad was on screen, its replacement is visible immediately
             lastExposure?.let { updateExposure(it) }
         }
     }
@@ -98,13 +97,13 @@ internal class NativeTag(
             logDebug { "Requesting $url" }
             val response = NativeTagResponseParser.parse(Http.get(url))
 
-            // Every mutation below happens on the main thread, alongside the timers
+            // The timers use this state on the main thread too
             _response.value = response
             trackEvent(VisibilityEvent.AD_LOAD_START)
             state.isLoaded.value = true
             trackEvent(VisibilityEvent.AD_LOADED)
 
-            // Settled before the application hears of it, as a web-based tag does
+            // Update the state before calling handlers, as web-based tags do
             state.isLoading.value = false
             events.onLoad()
         } catch (error: CancellationException) {
@@ -225,7 +224,7 @@ internal class NativeTag(
         if (firedEvents.contains(event)) return false
 
         return when (event) {
-            // A user can click, and move, more than once
+            // These events can happen more than once per ad
             VisibilityEvent.AD_CLICKED, VisibilityEvent.HEATMAP_PIXEL -> true
             else -> {
                 firedEvents.add(event)
@@ -234,7 +233,7 @@ internal class NativeTag(
         }
     }
 
-    /** @param location and [viewSize] in pixels, as the view reports them. */
+    /** @param location and [viewSize] are in pixels. */
     fun handleClick(
         location: Pair<Float, Float>,
         viewSize: Pair<Float, Float>,

@@ -10,6 +10,7 @@ import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import java.net.ServerSocket
+import java.net.UnknownHostException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 
@@ -110,6 +111,22 @@ class RedirectResolverTest {
         assertEquals("https://ads.revjet.com/landing?x=1", RedirectResolver.next(current, "/landing?x=1"))
         assertEquals("https://cdn.example.com/a", RedirectResolver.next(current, "//cdn.example.com/a"))
     }
+
+    @Test
+    fun `a host that cannot be resolved is not reported as blocked`() =
+        runBlocking {
+            // a name reserved for never resolving
+            val url = "https://unknown.invalid/product"
+
+            assertFalse("nothing may be requested", RequestDestination.isAllowed(url))
+
+            try {
+                RedirectResolver.resolve(url)
+                fail("the click should fail")
+            } catch (error: RevJetError.NoRedirectURL) {
+                assertTrue("${error.cause}", error.cause is UnknownHostException)
+            }
+        }
 
     @Test
     fun `a pixel into the device is not sent`() =

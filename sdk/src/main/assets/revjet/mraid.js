@@ -1,12 +1,11 @@
 /*
- * MRAID 3.0 for the RevJet Android SDK, mirroring the iOS SDK's.
+ * MRAID 3.0 for the RevJet Android SDK. Matches the iOS SDK's implementation.
  *
- * Messages reach the native side as `{ name, body }` envelopes, through a single
- * WebMessageListener.
+ * Messages are sent to the SDK as `{ name, body }` objects through a WebMessageListener.
  *
- * Android runs document-start scripts in every same-origin frame, so the guard below keeps `mraid`
- * to the ad document: a creative rendering in an iframe reaches it through `window.top`, and the
- * native side accepts messages from the main frame only.
+ * Android runs document-start scripts in every same-origin frame, so the check below defines `mraid`
+ * only in the ad document. Creatives in an iframe access it through `window.top`. The SDK accepts
+ * messages only from the main frame.
  */
 if (window.self === window.top) {
 
@@ -61,7 +60,7 @@ var __revjetPost = window.__revjetPost;
         let lastExposureData = null;
         let viewable = false;
 
-        // Only stored: an inline banner cannot act on them, and expansion is not supported
+        // Stored but not applied: inline ads can't change orientation or expand
         let expandProperties = { width: null, height: null, useCustomClose: false };
         let orientationProperties = { allowOrientationChange: true, forceOrientation: 'none' };
 
@@ -251,7 +250,7 @@ var __revjetPost = window.__revjetPost;
                 };
             },
 
-            /* The container serves inline ads only, these report an error rather than being absent */
+            /* Only inline ads are supported, so these methods report an error */
             expand: function() {
                 reportNotSupported('expand');
             },
@@ -301,7 +300,7 @@ var __revjetPost = window.__revjetPost;
             },
 
             getExpandProperties: function() {
-                // Before they are set, the sizes reported are those of the screen
+                // Until the creative sets them, these are the screen's dimensions
                 const properties = {
                     width: expandProperties.width != null ? expandProperties.width : screenSize.width,
                     height: expandProperties.height != null ? expandProperties.height : screenSize.height,
@@ -320,7 +319,7 @@ var __revjetPost = window.__revjetPost;
                     return;
                 }
 
-                // `isModal` is read only, `useCustomClose` is ignored by an MRAID 3.0 host
+                // `isModal` is read-only, and MRAID 3.0 hosts ignore `useCustomClose`
                 if (properties.width != null) expandProperties.width = properties.width;
                 if (properties.height != null) expandProperties.height = properties.height;
                 if (properties.useCustomClose != null) expandProperties.useCustomClose = properties.useCustomClose;
@@ -462,7 +461,7 @@ var __revjetPost = window.__revjetPost;
                 logDebug(`🟢 Host fired a exposure change event, exposedPercentage: ${exposedPercentage}, visibleRectangle: ${JSON.stringify(visibleRectangle)}, occlusionRectangles: ${JSON.stringify(occlusionRectangles)}`);
                 broadcastEvent(EVENTS.EXPOSURECHANGE, exposedPercentage, visibleRectangle, occlusionRectangles);
 
-                // MRAID does not define a threshold for what counts as viewable
+                // MRAID doesn't define a threshold for `isViewable`
                 const isNowViewable = exposedPercentage > 0;
                 if (isNowViewable !== viewable) {
                     viewable = isNowViewable;
@@ -478,7 +477,7 @@ var __revjetPost = window.__revjetPost;
         };
     })();
 
-    // Call onMRAIDInit when script is loaded
+    // Notify the SDK that `window.mraid` is available
     __revjetPost('onMRAIDInit', {});
     
 

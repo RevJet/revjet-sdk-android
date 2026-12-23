@@ -9,7 +9,7 @@ import com.revjet.sdk.queryItems
 import com.revjet.sdk.stringValue
 
 internal object AdRequest {
-    /** A host name, optionally with a port: what [Option.CustomDomain] has to be. */
+    /** A host name with an optional port, as [Option.CustomDomain] requires. */
     private val HOST = Regex("[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*(:\\d{1,5})?")
 
     private const val PLC_ID = "_plc_id"
@@ -19,10 +19,10 @@ internal object AdRequest {
     private const val APP_ID = "_js_app_id"
 
     /**
-     * Checks what every request is built from, which the application supplies.
+     * Validates the configuration supplied by the app.
      *
-     * @throws RevJetError.InvalidConfiguration when the tag or key is blank, or the domain is not a
-     *   host name.
+     * @throws RevJetError.InvalidConfiguration if the tag or key is blank, or the domain isn't a valid host
+     *   name.
      */
     fun validate(
         tag: String,
@@ -35,12 +35,11 @@ internal object AdRequest {
     }
 
     /**
-     * The URL a native tag requests its ad from.
+     * Returns the URL of a native ad request.
      *
-     * Option values are sent as they are: the quoting in [com.revjet.sdk.jsLiteral] belongs to the
-     * tag script, not to a query string.
+     * Option values are added as plain strings. [com.revjet.sdk.jsLiteral] is only for the tag script.
      *
-     * @throws RevJetError.InvalidConfiguration as [validate] does.
+     * @throws RevJetError.InvalidConfiguration see [validate].
      */
     fun nativeUrl(
         tag: String,
@@ -59,14 +58,14 @@ internal object AdRequest {
         parameters += AD_KEY to key
         debugMode?.let { parameters += DEBUG to it.value }
 
-        // The same identity the JavaScript tag reports through `MRAID_ENV`
+        // The same values web-based tags report through `MRAID_ENV`
         parameters += SDK to identity.sdkName
         parameters += APP_ID to identity.appId
 
         val optionItems = options.filterNot { it is Option.CustomDomain }.flatMap { it.queryItems }
         optionItems.forEach { (name, value) -> parameters += name to value.stringValue }
 
-        // The app's own parameters and options win over the consent and ad ID the SDK read
+        // The app's own parameters and options override the values the SDK reads
         val appNames = optionItems.map { it.first }.toSet() + customParameters.keys
         parameters += identity.parameters.filterNot { (name, _) -> name in appNames }
 
@@ -77,7 +76,7 @@ internal object AdRequest {
                 "${name.percentEncoded()}=${value.percentEncoded()}"
             }
 
-        // The tag is one segment of the path, whatever it contains
+        // Encoded, because the tag must be a single path segment
         return "${Constants.HTTPS}://${options.domain}/${tag.percentEncoded()}?$query"
     }
 }

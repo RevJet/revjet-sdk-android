@@ -4,10 +4,10 @@ import android.view.ViewGroup
 import androidx.core.graphics.Insets
 
 /**
- * Where a [RevJetTagView] sits in the view it is mounted into.
+ * The position of a [RevJetTagView] in its parent.
  *
- * [Top] and [Bottom] follow the height a creative asks for, when the tag was created with
- * `updateDynamicHeight`.
+ * [Top] and [Bottom] follow the height requested by the creative if the tag has
+ * `updateDynamicHeight` on.
  */
 public sealed class MountPreset {
     /** Fills the parent. */
@@ -15,20 +15,20 @@ public sealed class MountPreset {
         public val padding: Insets = Insets.NONE,
     ) : MountPreset()
 
-    /** Sits at the top of the parent. */
+    /** Along the top edge of the parent. */
     public data class Top(
         public val padding: Insets = Insets.NONE,
     ) : MountPreset()
 
-    /** Sits at the bottom of the parent. */
+    /** Along the bottom edge of the parent. */
     public data class Bottom(
         public val padding: Insets = Insets.NONE,
     ) : MountPreset()
 
     /**
-     * Placed by the application.
+     * Your own layout parameters.
      *
-     * The height a creative asks for is not followed here: the layout is the application's.
+     * The view doesn't follow the height requested by the creative.
      */
     public data class Custom(
         public val layoutParams: ViewGroup.LayoutParams,

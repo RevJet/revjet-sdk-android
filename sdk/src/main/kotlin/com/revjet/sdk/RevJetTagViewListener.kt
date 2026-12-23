@@ -4,17 +4,16 @@ import android.net.Uri
 import android.view.View
 
 /**
- * Receives what happens to the ad in a [RevJetTagView].
+ * Receives events from a [RevJetTagView].
  *
- * Only [onClick] has to be implemented. A native tag also needs [onNativeResponse], since the
- * application renders that ad itself.
+ * Only [onClick] is required. Native tags also need [onNativeResponse].
  */
 public interface RevJetTagViewListener {
     /**
-     * The ad was clicked, and the destination has been resolved.
+     * Called when a click's destination is ready to open.
      *
-     * Opening it is the application's decision. It may lie outside the web — the Play Store, a deep
-     * link, `tel:` — where no app on the device may handle it.
+     * @param url the final URL after all redirects. It can also be a non-web URL, such as a Play Store
+     *   or `tel:` link. The device may have no app that can open it.
      */
     public fun onClick(
         view: RevJetTagView,
@@ -22,32 +21,44 @@ public interface RevJetTagViewListener {
         tag: Tag,
     )
 
-    /** The ad is about to load. */
+    /**
+     * Called as soon as a click is accepted, while its destination is being resolved.
+     *
+     * Use it to show a loading state. Each call is followed by exactly one [onClick] or [onError],
+     * unless the view has been released or the tag destroyed. Further clicks are ignored in the
+     * meantime.
+     */
+    public fun onClickStart(
+        view: RevJetTagView,
+        tag: Tag,
+    ) {}
+
+    /** Called when the ad is about to load. */
     public fun onBeforeLoad(
         view: RevJetTagView,
         tag: Tag,
     ) {}
 
-    /** The ad has loaded. */
+    /** Called when the ad has loaded. */
     public fun onLoad(
         view: RevJetTagView,
         tag: Tag,
     ) {}
 
-    /** Loading or rendering failed. */
+    /** Called when an ad fails to load or a click can't be completed. */
     public fun onError(
         view: RevJetTagView,
         error: Throwable,
         tag: Tag,
     ) {}
 
-    /** The creative closed itself. */
+    /** Called when the ad is closed. */
     public fun onClose(
         view: RevJetTagView,
         tag: Tag,
     ) {}
 
-    /** A tracking event was reported. */
+    /** Called when the ad reports a tracking event. */
     public fun onTrackingEvent(
         view: RevJetTagView,
         event: Map<String, Any?>,
@@ -55,10 +66,9 @@ public interface RevJetTagViewListener {
     ) {}
 
     /**
-     * A native ad arrived, and the application renders it.
+     * Returns the view that displays a native ad. Required for native tags.
      *
-     * @return the view to show, or `null` to show nothing — which is what the Compose wrapper does,
-     *   since it renders the response itself.
+     * @return the view to show, or `null` if the ad is drawn elsewhere, as in the Compose `RevJetTag`.
      */
     public fun onNativeResponse(
         view: RevJetTagView,

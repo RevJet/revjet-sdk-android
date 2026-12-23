@@ -12,7 +12,7 @@ internal object Http {
     private const val CONNECT_TIMEOUT_MS = 10_000
     private const val READ_TIMEOUT_MS = 10_000
 
-    /** Reads the body of a GET, on [Dispatchers.IO]. */
+    /** Sends a GET request on [Dispatchers.IO] and returns the response body. */
     suspend fun get(url: String): String =
         withContext(Dispatchers.IO) {
             val connection = open(url)
@@ -25,12 +25,11 @@ internal object Http {
         }
 
     /**
-     * Sends a GET and discards the response, for a tracking pixel.
+     * Requests a tracking pixel and ignores the response.
      *
-     * A pixel's URL, and wherever it redirects, are chosen by the ad's campaign, so they are held to
-     * the same destinations as a click. The SDK reports the attempt and never the outcome.
+     * Pixel URLs come from the campaign, so they have the same restrictions as click destinations.
      *
-     * @return whether the pixel was sent, rather than refused.
+     * @return `false` if the URL was blocked. A request that fails still counts as sent.
      */
     suspend fun fire(url: String): Boolean =
         try {

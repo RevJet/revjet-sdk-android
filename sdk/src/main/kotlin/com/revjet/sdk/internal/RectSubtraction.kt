@@ -4,12 +4,12 @@ import android.graphics.Rect
 
 internal object RectSubtraction {
     /**
-     * The largest rectangle left after removing [other].
+     * Returns the largest rectangle that remains after removing [other].
      *
-     * What remains of a corner overlap is L-shaped, so the largest remaining rectangle is returned
-     * instead. That under-reports what is left rather than over-reporting it.
+     * Removing a corner leaves an L-shaped area, which can't be expressed as a rectangle. Returning its
+     * largest rectangle under-reports visibility rather than over-reporting it.
      *
-     * @return `null` when nothing is left.
+     * @return `null` if nothing remains.
      */
     fun subtract(
         rect: Rect,

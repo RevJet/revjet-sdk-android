@@ -1,10 +1,10 @@
 package com.revjet.sdk
 
-/** The kind of ad a [Tag] serves. */
+/** The type of ad a [Tag] shows. */
 public enum class TagType {
-    /** Rendered by the application, from the response the SDK reports. */
+    /** The app draws the ad from a [NativeTagResponse]. */
     NATIVE,
 
-    /** Rendered by the SDK in a web view. */
+    /** The ad draws itself in a WebView, with support for MRAID 3.0. */
     WEB_BASED,
 }

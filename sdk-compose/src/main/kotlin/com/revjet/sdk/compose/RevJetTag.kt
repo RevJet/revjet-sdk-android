@@ -24,18 +24,26 @@ import com.revjet.sdk.RevJetTagViewListener
 import com.revjet.sdk.Tag
 
 /**
- * Shows an ad.
+ * A composable that shows a tag's ad.
  *
- * A native tag renders through [nativeContent], which is handed the response as it arrives; a
- * web-based tag renders itself.
+ * Web-based ads draw themselves. Draw native ads in [nativeContent].
  *
- * The handlers here are the screen's. They are called alongside those the application set on the
- * [Tag] itself, and stop being called once the composable leaves the composition.
+ * The handlers are called in addition to those set on the [Tag], and only while the composable is in
+ * the composition.
  *
- * @param onClick receives the destination of a click, once the ad server has resolved it. Opening
- *   it is the application's decision.
- * @param modifier sizes the ad, unless the tag was created with `updateDynamicHeight`, in which
- *   case the height the creative reports replaces the one given here.
+ * @param tag the tag to show.
+ * @param onClick called when a click's destination is ready to open.
+ * @param modifier the size of the ad. If the tag has `updateDynamicHeight` on, the height requested by
+ *   the creative replaces the height set here.
+ * @param onBeforeLoad called when the ad is about to load.
+ * @param onLoad called when the ad has loaded.
+ * @param onClose called when the ad is closed.
+ * @param onTrackingEvent called when the ad reports a tracking event.
+ * @param onError called when an ad fails to load or a click can't be completed.
+ * @param onClickStart called as soon as a click is accepted, while its destination is being resolved.
+ *   Each call is followed by exactly one [onClick] or [onError], unless the composable has left the
+ *   composition or the tag is destroyed.
+ * @param nativeContent draws a native ad from its response.
  */
 @Composable
 public fun RevJetTag(
@@ -47,10 +55,14 @@ public fun RevJetTag(
     onClose: (() -> Unit)? = null,
     onTrackingEvent: ((Map<String, Any?>) -> Unit)? = null,
     onError: ((Throwable) -> Unit)? = null,
+    onClickStart: (() -> Unit)? = null,
     nativeContent: (@Composable (NativeTagResponse) -> Unit)? = null,
 ) {
-    // Updated while composing, so a load the view starts as it is created already sees them
-    val handlers = rememberUpdatedState(Handlers(onClick, onBeforeLoad, onLoad, onClose, onTrackingEvent, onError))
+    // Updated during composition, because creating the view can start loading immediately
+    val handlers =
+        rememberUpdatedState(
+            Handlers(onClick, onBeforeLoad, onLoad, onClose, onTrackingEvent, onError, onClickStart),
+        )
     val listener = remember(tag) { ComposeListener(handlers) }
     DisposableEffect(listener) {
         onDispose { listener.release() }
@@ -59,7 +71,7 @@ public fun RevJetTag(
     val responsiveHeight by tag.responsiveHeight.collectAsStateWithLifecycle()
     val response by tag.nativeResponse.collectAsStateWithLifecycle()
 
-    // The reported height comes first in the chain, so it wins over a height the caller passed
+    // The creative's height comes first in the chain, so it overrides the caller's height
     val sized =
         responsiveHeight
             ?.takeIf { tag.updateDynamicHeight && it > 0f }
@@ -71,13 +83,13 @@ public fun RevJetTag(
         val ad = response
         val drawsItsOwnAd = content != null && ad != null
 
-        // A different tag needs a view of its own: the view is bound to one for its lifetime
+        // A view belongs to one tag, so a different tag needs a new view
         key(tag) {
             AndroidView(
                 factory = { context -> RevJetTagView(context, tag, listener) },
-                // Where the application draws the ad itself, the host has to cover exactly what is
-                // drawn, since that is what viewability is measured from. A creative renders in the
-                // host itself, so there it takes the size it was given, and its own where it has none
+                // Native: match the size of the drawn content, which viewability is measured from.
+                // Web-based: the creative is drawn in the host itself, so use the given size, or the
+                // creative's own size if there is none
                 modifier = if (drawsItsOwnAd) Modifier.matchParentSize() else Modifier.fillMaxSize(),
             )
         }
@@ -102,7 +114,7 @@ public fun RevJetTag(
     }
 }
 
-/** The handlers the composable was last composed with. */
+/** The handlers from the latest composition. */
 private class Handlers(
     val click: (Uri) -> Unit,
     val beforeLoad: (() -> Unit)?,
@@ -110,12 +122,13 @@ private class Handlers(
     val close: (() -> Unit)?,
     val trackingEvent: ((Map<String, Any?>) -> Unit)?,
     val error: ((Throwable) -> Unit)?,
+    val clickStart: (() -> Unit)?,
 )
 
 /**
- * Reports the view's events to the composable, until it leaves the composition.
+ * Forwards the view's events to the handlers while the composable is in the composition.
  *
- * The tag can outlive the screen, so once released nothing here reaches the screen's lambdas.
+ * The tag can outlive the composable, so [release] removes the handlers.
  */
 private class ComposeListener(
     private var handlers: State<Handlers>?,
@@ -130,6 +143,13 @@ private class ComposeListener(
         tag: Tag,
     ) {
         handlers?.value?.click?.invoke(url)
+    }
+
+    override fun onClickStart(
+        view: RevJetTagView,
+        tag: Tag,
+    ) {
+        handlers?.value?.clickStart?.invoke()
     }
 
     override fun onBeforeLoad(

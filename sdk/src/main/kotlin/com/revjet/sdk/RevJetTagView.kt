@@ -23,10 +23,9 @@ import kotlinx.coroutines.launch
 import java.lang.ref.WeakReference
 
 /**
- * Shows an ad.
+ * A view that shows a tag's ad and reports its events to a [listener].
  *
- * The view loads the tag when it is created, unless the tag was preloaded, and reports what
- * happens to its [listener].
+ * Creating the view loads the tag, unless it was preloaded.
  */
 @SuppressLint("ViewConstructor")
 public class RevJetTagView
@@ -60,9 +59,10 @@ public class RevJetTagView
         }
 
         /**
-         * Places this view in [into].
+         * Adds this view to a parent and positions it.
          *
-         * @param preset where it sits, and whether it follows the height a creative asks for.
+         * @param into the parent to add this view to.
+         * @param preset the position of the ad in the parent.
          */
         @MainThread
         public fun mount(
@@ -108,8 +108,7 @@ public class RevJetTagView
             }
 
         /**
-         * Loads unless the tag already carries an ad, so that a preloaded tag is shown rather than
-         * requested again.
+         * Loads the tag, unless it already has an ad because it was preloaded.
          */
         private fun loadAd() {
             if (tag.isLoaded.value || tag.isLoading.value) return
@@ -117,12 +116,12 @@ public class RevJetTagView
             tag.model.load()
         }
 
-        /** The tag outlives the view, so what it keeps must not hold on to the view. */
+        /** The tag outlives the view, so it must not hold a strong reference to it. */
         private fun bindHandlers() {
             tag.viewEvents = ListenerEvents(WeakReference(this))
         }
 
-        /** Reports the tag's events to the view's listener, for as long as the view is alive. */
+        /** Forwards the tag's events to the view's listener while the view exists. */
         private class ListenerEvents(
             private val view: WeakReference<RevJetTagView>,
         ) : TagEvents {
@@ -132,6 +131,10 @@ public class RevJetTagView
 
             override fun onLoad() {
                 view.get()?.run { listener?.onLoad(this, tag) }
+            }
+
+            override fun onClickStart() {
+                view.get()?.run { listener?.onClickStart(this, tag) }
             }
 
             override fun onClick(url: Uri) {
@@ -152,8 +155,8 @@ public class RevJetTagView
         }
 
         /**
-         * A creative measured without a height limit reports the height of its whole document,
-         * which a scrolling container would then grant it. The window is the limit instead.
+         * Without a height limit, as in a scrolling container, a creative reports the height of its entire
+         * document. The window's height is used as the limit.
          */
         override fun onMeasure(
             widthMeasureSpec: Int,
@@ -188,7 +191,7 @@ public class RevJetTagView
             super.onDetachedFromWindow()
         }
 
-        /** The creative's height is in density-independent pixels, the layout wants pixels. */
+        /** Converts the creative's height from dp to pixels. */
         private fun applyHeight(heightDp: Float) {
             if (!tag.updateDynamicHeight) return
             when (mountPreset) {

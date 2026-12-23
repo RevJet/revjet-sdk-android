@@ -1,6 +1,6 @@
 package com.revjet.sdk.internal
 
-/** A tracking event the ad server defines pixels for. */
+/** A tracking event that can have pixels. */
 internal enum class VisibilityEvent(
     val value: String,
 ) {

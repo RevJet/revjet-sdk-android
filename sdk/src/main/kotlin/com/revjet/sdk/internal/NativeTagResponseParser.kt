@@ -8,7 +8,7 @@ import org.json.JSONObject
 
 internal object NativeTagResponseParser {
     /**
-     * @throws org.json.JSONException when a field the SDK needs is missing or of the wrong type.
+     * @throws org.json.JSONException if a required field is missing or has the wrong type.
      */
     fun parse(json: String): NativeTagResponse {
         val root = JSONObject(json)
@@ -16,7 +16,7 @@ internal object NativeTagResponseParser {
 
         return NativeTagResponse(
             version = root.getString("version"),
-            // Kept as text: the shape below `data` belongs to the creative, not to the SDK
+            // Kept as JSON because the fields depend on the campaign
             data = root.getJSONObject("data").toString(),
             linkValue = root.getString("link"),
             width = root.getString("width"),
@@ -33,8 +33,8 @@ internal object NativeTagResponseParser {
     }
 
     /**
-     * Entries with an event the SDK does not know are skipped rather than failing the response,
-     * so that a new event type on the server cannot stop an ad from rendering.
+     * Skips events the SDK doesn't know, so that new event types on the server don't prevent ads from
+     * showing.
      */
     private fun parseTracking(root: JSONObject): List<AdTracking> {
         val array = root.optJSONArray("tracking") ?: return emptyList()

@@ -3,10 +3,10 @@ package com.revjet.sdk
 import com.revjet.sdk.internal.JsLiteral
 
 /**
- * A value of an [Option.Custom] entry.
+ * The value of an [Option.Custom] entry.
  *
- * The type is kept, rather than being flattened to a string, because the ad request and the tag
- * script need it rendered differently: `true` is a string in a URL and a boolean in JavaScript.
+ * The type is preserved because it affects the output: `true` is a string in a URL, but a boolean in
+ * JavaScript.
  */
 public sealed interface OptionValue {
     public data class Text(
@@ -40,7 +40,7 @@ public sealed interface OptionValue {
     }
 }
 
-/** The value as a plain string, for a URL query parameter. */
+/** The value as a string, for a URL query parameter. */
 internal val OptionValue.stringValue: String
     get() =
         when (this) {

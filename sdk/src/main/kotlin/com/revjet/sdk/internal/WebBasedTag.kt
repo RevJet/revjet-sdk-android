@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * A tag whose creative renders in a web view, driven through MRAID.
+ * A tag whose creative is shown in a WebView and uses MRAID.
  */
 internal class WebBasedTag(
     context: Context,
@@ -48,7 +48,7 @@ internal class WebBasedTag(
             WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
     },
 ) : TagModel(context, events, reloadsOnReachable, scope) {
-    /** Whether MRAID has told the creative it is ready. */
+    /** Whether MRAID is ready in the ad document. */
     var isReady: Boolean = false
         private set
 
@@ -61,17 +61,17 @@ internal class WebBasedTag(
 
     private val bridge = WebTagBridge(this)
 
-    /** The origin the ad document is given, and the only one the bridge accepts messages from. */
+    /** The origin of the ad document. The bridge accepts messages only from this origin. */
     val baseUrl: String get() = "${Constants.HTTPS}://${options.domain}"
 
     private var createdWebView: WebView? = null
 
-    /** The `MRAID_ENV` and shim script of [createdWebView], replaced at each load. */
+    /** The script that defines `MRAID_ENV` and `mraid` in [createdWebView], replaced for each load. */
     private var mraidScript: ScriptHandler? = null
 
     /**
-     * The web view the ad renders in, created on first use so that a tag can be preloaded before
-     * any view exists.
+     * The WebView that shows the ad, created on first use. This lets a tag be preloaded before it has a
+     * view.
      */
     @get:SuppressLint("SetJavaScriptEnabled")
     val webView: WebView
@@ -81,12 +81,12 @@ internal class WebBasedTag(
                 onWebViewChanged?.invoke(it)
             }
 
-    /** Told when the web view is created or discarded, so that the view showing it can follow. */
+    /** Called when the WebView is created or discarded, so that the view showing it can update. */
     var onWebViewChanged: ((WebView?) -> Unit)? = null
 
     /**
-     * @throws RevJetError.WebViewUnsupported or [RevJetError.WebViewUnavailable], never what the
-     *   WebView provider throws: that would reach the application.
+     * @throws RevJetError.WebViewUnsupported or [RevJetError.WebViewUnavailable]. Exceptions from the
+     *   WebView provider are wrapped, so they don't reach the app.
      */
     private fun createWebView(): WebView =
         try {
@@ -98,7 +98,7 @@ internal class WebBasedTag(
         }
 
     private fun newWebView(): WebView {
-        // Without these the SDK cannot tell the ad document apart from content inside it
+        // Without these features, the SDK can't distinguish the ad document from other content
         if (!hasRequiredWebViewFeatures()) throw RevJetError.WebViewUnsupported()
 
         return WebView(context).apply {
@@ -117,7 +117,7 @@ internal class WebBasedTag(
             webViewClient = bridge
 
             WebViewCompat.addWebMessageListener(this, BRIDGE_OBJECT, setOf(baseUrl), bridge)
-            // Process-wide, so only ever turned on: turning it off would override the application's
+            // This setting applies to the entire process. Only turn it on, to keep the app's own choice
             if (RevJetSDK.isDebugEnabled) WebView.setWebContentsDebuggingEnabled(true)
         }
     }
@@ -141,15 +141,14 @@ internal class WebBasedTag(
                     AdRequest.validate(tag, key, options)
                     webView
                 } catch (error: RevJetError) {
-                    // A request that cannot be made, or an ad that cannot be shown safely here, is
-                    // the application's to report
+                    // Report invalid requests and unsupported devices to the app
                     state.isLoading.value = false
                     events.onError(error)
 
                     return@launch
                 }
 
-            // Replaced rather than added to, so the creative sees the privacy choices as they are now
+            // Replace the script, so the creative sees the current privacy choices
             mraidScript?.remove()
             mraidScript =
                 WebViewCompat.addDocumentStartJavaScript(
@@ -164,8 +163,8 @@ internal class WebBasedTag(
     }
 
     /**
-     * The renderer of [view] is gone: the view is unusable, and is discarded rather than left to
-     * take the application down with it.
+     * Discards the WebView after its renderer stopped. The WebView can't be used again, and keeping it
+     * would stop the app.
      */
     fun onRenderProcessGone(
         view: WebView,
@@ -196,9 +195,9 @@ internal class WebBasedTag(
     }
 
     /**
-     * The HTML the web view loads, which asks the JavaScript tag for a creative.
+     * Returns the HTML that loads the creative through the JavaScript tag.
      *
-     * @param identity is sent as tag properties, which the JavaScript tag adds to its ad request.
+     * @param identity sent as tag properties, which the JavaScript tag adds to its ad request.
      */
     fun script(identity: Identity): String {
         val debug = debugMode?.let { "debug: ${JsLiteral.string(it.value)}," }.orEmpty()
@@ -223,8 +222,7 @@ internal class WebBasedTag(
     private fun template(): String = context.assets.open(TEMPLATE_ASSET).use { it.readBytes().decodeToString() }
 
     /**
-     * Each entry carries its own trailing comma, so an empty set of options leaves no dangling one
-     * behind in the generated object literal.
+     * Each entry includes a trailing comma, so an empty set of options leaves none behind.
      */
     private fun formattedOptions(): String =
         options
@@ -234,7 +232,7 @@ internal class WebBasedTag(
                 "${JsLiteral.string(name)}: ${value.jsLiteral},"
             }
 
-    /** The ad ID and privacy signals, with the app's own parameters winning over them. */
+    /** The advertising identifier and privacy choices. The app's own parameters override them. */
     private fun formattedCustomParameters(identity: Identity): String =
         (identity.parameters.toMap() + customParameters).entries.joinToString(",\n        ") { (name, value) ->
             "${JsLiteral.string(name)}: ${JsLiteral.string(value)}"
@@ -264,14 +262,13 @@ internal class WebBasedTag(
         events.onTrackingEvent(event)
     }
 
-    /** A message from the ad document that could not be acted on. */
+    /** Reports a message from the ad document that couldn't be handled. */
     fun reportError(error: RevJetError) {
         events.onError(error)
     }
 
     /**
-     * An ad registering late checks `getState()`, so the state has to leave `loading` before
-     * `ready` is fired.
+     * Creatives that load late check `getState()`, so the state must change before `ready` is sent.
      */
     fun onMraidReady() {
         initializeView()
@@ -295,8 +292,7 @@ internal class WebBasedTag(
         val screenHeight = metrics.heightPixels.toDp()
         val current = position()
 
-        // `calendar`, `storePicture`, `vpaid` and `location` are the features this container does
-        // not implement, and an ad is expected to compensate for them
+        // `calendar`, `storePicture`, `vpaid`, and `location` aren't supported
         fireChangeEvent(
             """
             placementType: ${JsLiteral.string(placementType.value)},
@@ -320,7 +316,7 @@ internal class WebBasedTag(
         lastNotifiedPosition = containerPosition()
     }
 
-    /** Reports the ad container's position, whenever it has changed. */
+    /** Reports the ad container's position if it has changed. */
     fun updatePosition() {
         if (!isReady) return
 
@@ -344,10 +340,9 @@ internal class WebBasedTag(
     }
 
     /**
-     * Reports how much of the ad the user can see.
+     * Reports how much of the ad is visible.
      *
-     * The data is kept even before MRAID is ready, so that [notifyReadyEvent] can deliver it as
-     * soon as that happens.
+     * The value is saved even if MRAID isn't ready, so that [notifyReadyEvent] can deliver it.
      */
     fun notifyExposureChange(exposure: ExposureData?) {
         val data = exposure ?: return
@@ -359,7 +354,7 @@ internal class WebBasedTag(
         lastNotifiedExposure = data
         updatePosition()
 
-        // MRAID 3.0 §7.5 passes `null`, not a missing value, for what is not visible or not measured
+        // MRAID 3.0 §7.5 requires `null` for values that aren't visible or measured
         val rectangle =
             data.visibleRectangle?.let {
                 """{ "x": ${it.left}, "y": ${it.top}, "width": ${it.width()}, "height": ${it.height()} }"""
@@ -397,7 +392,7 @@ internal class WebBasedTag(
         "{ x: ${rect.left.toDp()}, y: ${rect.top.toDp()}, " +
             "width: ${rect.width().toDp()}, height: ${rect.height().toDp()} }"
 
-    /** `locked` reports that `forceOrientation` is not acted on. */
+    /** `locked` is true because `forceOrientation` isn't supported. */
     private val appOrientation: String
         get() {
             val metrics = context.resources.displayMetrics

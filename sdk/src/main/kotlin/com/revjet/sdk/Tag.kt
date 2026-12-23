@@ -13,12 +13,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * An ad tag: what to request, and the state and events of the ad that comes back.
+ * An ad placement: its configuration, state, and events.
  *
- * A tag is independent of the view showing it, so it can be loaded before there is one. Call
- * [destroy] when it will not be shown again.
+ * Display it with [RevJetTagView], or with `RevJetTag` in Compose. A tag is independent of the view
+ * that shows it, so you can load it in advance with [preload]. Call [destroy] when you no longer need
+ * it.
  *
- * Used from the main thread, where its state is published and its handlers are called.
+ * Use this class from the main thread. State is updated and handlers are called there too.
  */
 public class Tag
     @JvmOverloads
@@ -27,32 +28,31 @@ public class Tag
         public val type: TagType,
         public val tag: String,
         public val key: String,
-        /** The placement the ad is requested for. */
+        /** The identifier of the placement that shows the ad. */
         public val plcId: String? = null,
-        /** Allows scrolling inside a web-based ad. */
+        /** Whether the content of a web-based ad can scroll. */
         public val isScrollEnabled: Boolean = false,
-        /** Follows the height the creative asks for. */
+        /** Whether the ad resizes to the height requested by the creative. */
         public val updateDynamicHeight: Boolean = false,
-        /** Loads again once the network is available, if the ad never arrived. */
+        /** Whether to retry when the network returns, if no ad has loaded. */
         public val reloadsOnReachable: Boolean = false,
-        /** Keeps test runs out of production statistics. */
+        /** Keeps test traffic out of production statistics. */
         public val debugMode: DebugMode? = null,
-        /** Passed to the tag script, and to the ad server with the request. */
+        /** Options for the ad server and the creative. */
         public val options: List<Option> = emptyList(),
-        /** Sent to the ad server as request parameters of their own. */
+        /** Additional request parameters for the ad server. */
         public val customParameters: Map<String, String> = emptyMap(),
     ) {
         private val noResponse: StateFlow<NativeTagResponse?> = MutableStateFlow(null).asStateFlow()
 
         /**
-         * The view showing this tag.
+         * Event handlers of the view that shows the tag.
          *
-         * Kept apart from the application's handlers below so that neither can overwrite the
-         * other, whichever is set first.
+         * They are separate from the app's handlers so that neither overwrites the other.
          */
         internal var viewEvents: TagEvents? = null
 
-        /** Reports each of the model's events to the application, then to the view. */
+        /** Forwards the model's events to the app's handlers, then to the view. */
         private val events =
             object : TagEvents {
                 override fun onBeforeLoad() {
@@ -63,6 +63,11 @@ public class Tag
                 override fun onLoad() {
                     this@Tag.onLoad?.invoke()
                     viewEvents?.onLoad()
+                }
+
+                override fun onClickStart() {
+                    this@Tag.onClickStart?.invoke()
+                    viewEvents?.onClickStart()
                 }
 
                 override fun onClick(url: Uri) {
@@ -117,54 +122,60 @@ public class Tag
                     )
             }
 
-        /** Whether the ad has finished loading. */
+        /** Whether an ad has loaded. */
         public val isLoaded: StateFlow<Boolean> get() = model.isLoaded
 
-        /** Whether the ad is being loaded. */
+        /** Whether an ad is being loaded. */
         public val isLoading: StateFlow<Boolean> get() = model.isLoading
 
-        /** Whether the creative closed itself. */
+        /** Whether the user closed the ad. */
         public val isClosedByUser: StateFlow<Boolean> get() = model.isClosedByUser
 
-        /** The height the creative asked for, when [updateDynamicHeight] is set. */
+        /** The height requested by the creative, in dp, if [updateDynamicHeight] is on. */
         public val responsiveHeight: StateFlow<Float?> get() = model.responsiveHeight
 
-        /** Called before the ad starts loading. */
+        /** Called when the ad is about to load. */
         public var onBeforeLoad: (() -> Unit)? = null
 
-        /** Called once the ad has loaded. */
+        /** Called when the ad has loaded. */
         public var onLoad: (() -> Unit)? = null
 
         /**
-         * Called with the destination of a click, after the ad server has resolved it.
+         * Called as soon as a click is accepted, while its destination is being resolved.
          *
-         * It may lie outside the web — the Play Store, a deep link, `tel:` — where no app on the
-         * device may handle it.
+         * Use it to show a loading state. Each call is followed by exactly one [onClick] or
+         * [onError], unless the tag is destroyed. Further clicks are ignored in the meantime.
+         */
+        public var onClickStart: (() -> Unit)? = null
+
+        /**
+         * Called with the final URL of a click, after all redirects.
+         *
+         * It can also be a non-web URL, such as a Play Store or `tel:` link. The device may have no
+         * app that can open it.
          */
         public var onClick: ((Uri) -> Unit)? = null
 
-        /** Called when a tracking event is reported. */
+        /** Called when the ad reports a tracking event. */
         public var onTrackingEvent: ((Map<String, Any?>) -> Unit)? = null
 
-        /** Called when loading or rendering fails. */
+        /** Called when an ad fails to load or a click can't be completed. */
         public var onError: ((Throwable) -> Unit)? = null
 
-        /** Called when the creative closes itself. */
+        /** Called when the ad is closed. */
         public var onClose: (() -> Unit)? = null
 
         /**
-         * The native ad that was received, for an application that renders it itself.
-         *
-         * Always `null` for a web-based tag.
+         * The loaded native ad, for the app to draw. Always `null` for web-based tags.
          */
         public val nativeResponse: StateFlow<NativeTagResponse?>
             get() = (model as? NativeTag)?.response ?: noResponse
 
         /**
-         * Reports a tap on a native ad rendered by the application.
+         * Reports a tap on a native ad drawn by the app.
          *
-         * @param x and [y] where the tap landed, [width] and [height] the size of what was tapped,
-         *   both in pixels.
+         * @param x and [y] are the position of the tap, in pixels.
+         * @param width and [height] are the size of the ad, in pixels.
          */
         @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
         @MainThread
@@ -177,17 +188,16 @@ public class Tag
             (model as? NativeTag)?.handleClick(x to y, width to height)
         }
 
-        /** Loads the ad again. */
+        /** Loads a new ad. */
         @MainThread
         public fun reload() {
             model.load()
         }
 
         /**
-         * Loads the ad ahead of showing it.
+         * Loads the ad before it is shown.
          *
-         * The handlers given here stay in place for later loads, and are reported alongside those
-         * of the view once there is one.
+         * The handlers you pass are also called for later loads.
          */
         @JvmOverloads
         @MainThread
@@ -206,10 +216,10 @@ public class Tag
         /**
          * Opens the landing page of a native ad.
          *
-         * Native ads do not navigate on their own: call this from your own tap handling, then open
-         * the URL reported to [onClick].
+         * Native ads don't open their landing page on their own. Call this method when the user taps
+         * your call to action, then open the URL delivered to [onClick].
          *
-         * @param url an optional destination to override the creative's own.
+         * @param url a URL to open instead of the ad's own landing page.
          */
         @JvmOverloads
         @MainThread
@@ -217,23 +227,23 @@ public class Tag
             (model as? NativeTag)?.goToLP(url)
         }
 
-        /** Reports an event by ID, then opens the landing page. */
+        /** Tracks an event by ID, then opens the landing page of a native ad. */
         @MainThread
         public fun goToLPEvent(eventTag: String) {
             (model as? NativeTag)?.goToLPEvent(eventTag)
         }
 
-        /** Reports an event by name, then opens the landing page. */
+        /** Tracks an event by name, then opens the landing page of a native ad. */
         @MainThread
         public fun goToLPEventByName(eventName: String) {
             (model as? NativeTag)?.goToLPEventByName(eventName)
         }
 
         /**
-         * Releases the timers, requests and views this tag holds.
+         * Releases the tag's WebView, requests, and timers.
          *
-         * A web view is not reclaimed on its own, so a tag that will not be shown again has to be
-         * destroyed — from `onDestroy`, typically.
+         * Call this method when you no longer need the tag, for example in `onDestroy`. Otherwise, the
+         * WebView stays in memory.
          */
         @MainThread
         public fun destroy() {

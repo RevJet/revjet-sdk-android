@@ -6,10 +6,10 @@ import java.net.URISyntaxException
 
 internal object LandingPage {
     /**
-     * Where a click on a native ad leads, before the ad server resolves it: the response's link,
-     * with the tap's position filled in and the parameters appended.
+     * Builds the click URL of a native ad from the response's link, the tap's position, and the
+     * additional parameters.
      *
-     * @throws RevJetError.InvalidLPFormat when that is not a URL.
+     * @throws RevJetError.InvalidLPFormat if the result isn't a valid URL.
      */
     fun url(
         link: String,
@@ -27,7 +27,7 @@ internal object LandingPage {
         return url
     }
 
-    /** The ad server asks for the tap's coordinates through placeholders in the link. */
+    /** Replaces the placeholders for the tap's coordinates. */
     private fun String.withTapLocation(location: Pair<Float, Float>?): String {
         location ?: return this
 
@@ -36,7 +36,7 @@ internal object LandingPage {
     }
 }
 
-/** The URL with the parameters appended to its query. */
+/** Adds the parameters to the URL's query. */
 internal fun String.withParameters(parameters: List<Pair<String, String>>): String {
     if (parameters.isEmpty()) return this
 

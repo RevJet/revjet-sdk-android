@@ -15,7 +15,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-/** Shows a web-based ad: the web view the tag owns. */
+/** Hosts the WebView of a web-based tag. */
 @SuppressLint("ViewConstructor")
 internal class WebBasedTagUiView(
     context: Context,
@@ -32,13 +32,13 @@ internal class WebBasedTagUiView(
     private var tracker: ExposureTracker? = null
     private var scope: CoroutineScope? = null
 
-    /** Null where no WebView can host the ad; the tag reports why through `onError`. */
+    /** `null` if the device can't show the ad. The tag reports the reason through `onError`. */
     private var webView: WebView? = null
 
     init {
         addView(progress)
 
-        // A renderer that died takes its web view with it, and a reload brings a new one
+        // A crashed renderer takes its WebView with it. Reloading creates a new one
         model.onWebViewChanged = ::show
         try {
             show(model.webView)

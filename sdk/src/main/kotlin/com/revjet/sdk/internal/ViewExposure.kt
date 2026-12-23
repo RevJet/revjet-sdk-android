@@ -16,11 +16,10 @@ import androidx.core.view.WindowInsetsCompat
 import com.revjet.sdk.RevJetSDK
 
 /**
- * How much of a view the user can see.
+ * Calculates how much of a view the user can see.
  *
- * The visible area is the view's own rectangle, clipped to what the window shows and with anything
- * drawn on top of it removed. The percentage follows from that rectangle's area, rather than being
- * accumulated by subtraction, so the two can never disagree.
+ * The visible area is the view's rectangle, clipped to the window, without the parts covered by other
+ * views. The percentage is calculated from that area, so the two values always match.
  */
 internal object ViewExposure {
     fun calculate(view: View): ExposureData {
@@ -39,7 +38,7 @@ internal object ViewExposure {
 
         val density = view.resources.displayMetrics.density
 
-        // MRAID reports the visible part from the ad's own top-left corner
+        // MRAID expects coordinates relative to the ad's top-left corner
         return ExposureData(
             exposedPercentage = percentage,
             visibleRectangle =
@@ -52,11 +51,11 @@ internal object ViewExposure {
         )
     }
 
-    /** A parent faded out takes the ad with it, as `isShown` does for a parent that is hidden. */
+    /** Whether any ancestor is transparent. `isShown` covers only hidden ancestors. */
     private val View.isTransparent: Boolean
         get() = generateSequence(this) { it.parent as? View }.any { it.alpha <= 0f }
 
-    /** What the window shows, once the system bars are taken off it. */
+    /** The visible area of the window, without the system bars. */
     private fun visibleWindow(view: View): Rect {
         val root = view.rootView
         val window = Rect(0, 0, root.width, root.height)
@@ -74,7 +73,7 @@ internal object ViewExposure {
         )
     }
 
-    /** Removes what is drawn on top of the ad, at any level up to the root. */
+    /** Removes the areas covered by views drawn above the ad, at each level up to the root. */
     private fun subtractObstructions(
         tracked: View,
         rect: Rect,
@@ -99,10 +98,9 @@ internal object ViewExposure {
     }
 
     /**
-     * Removes the area a view paints over.
+     * Removes the area a view covers.
      *
-     * A view that only groups others paints nothing itself, so its children are the ones that can
-     * obscure the ad.
+     * A container that draws nothing itself can't cover the ad, so its children are checked instead.
      */
     private fun subtractPaintedArea(
         view: View,
@@ -126,11 +124,11 @@ internal object ViewExposure {
         return remaining
     }
 
-    /** Whether the view draws over what is behind it. */
+    /** Whether the view draws anything itself. */
     private val View.paintsOverContent: Boolean
         get() {
             background?.let { background ->
-                // A cleared background is the common way to make a grouping view paint nothing
+                // Containers often have a transparent background, which draws nothing
                 val paints = if (background is ColorDrawable) Color.alpha(background.color) > 0 else true
                 if (paints) return true
             }
@@ -143,7 +141,7 @@ internal object ViewExposure {
             }
         }
 
-    /** Later in the list is drawn later, so a higher `z` comes after a higher index. */
+    /** Compares drawing order: by `z` first, then by index. */
     private fun ViewGroup.childrenInDrawOrder(): List<View> =
         (0 until childCount).map { getChildAt(it) }.sortedBy { it.z }
 

@@ -2,11 +2,13 @@ package com.revjet.sdk.internal
 
 import android.net.Uri
 
-/** What a tag reports while its ad loads and is shown. */
+/** The events of a tag, from loading to display. */
 internal interface TagEvents {
     fun onBeforeLoad() {}
 
     fun onLoad() {}
+
+    fun onClickStart() {}
 
     fun onClick(url: Uri) {}
 

@@ -4,12 +4,12 @@ package com.revjet.sdk
 public enum class ResponsiveDimension(
     internal val value: String,
 ) {
-    /** Predefined, and independent of the container. */
+    /** A predefined size that doesn't depend on the container. */
     FIXED("fixed"),
 
-    /** Follows the creative's content. */
+    /** The size follows the creative's content. */
     DYNAMIC("dynamic"),
 
-    /** Follows the container. */
+    /** The size follows the container. */
     FIT("fit"),
 }

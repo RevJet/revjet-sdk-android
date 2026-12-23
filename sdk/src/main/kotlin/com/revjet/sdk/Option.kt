@@ -3,11 +3,11 @@ package com.revjet.sdk
 /**
  * Configures how the ad server and the creative behave.
  *
- * Options reach native and web-based tags alike: as query parameters of the ad request, and as
- * entries of the tag script's options object.
+ * Options apply to native and web-based tags. They are sent as query parameters of the ad request, or
+ * in the tag script's options object.
  */
 public sealed class Option {
-    /** Requested creative size, such as 300x250. */
+    /** The creative size to request, such as 300x250. */
     public data class ImpBannerSize(
         public val width: Int,
         public val height: Int,
@@ -26,7 +26,7 @@ public sealed class Option {
             public val mode: ScaleMode = ScaleMode.FIT_TO_WIDTH,
         ) : Option()
 
-    /** Serves the tag from another domain instead of [Constants.ADS_DOMAIN]. */
+    /** Serves the ad from this domain instead of [Constants.ADS_DOMAIN]. */
     public data class CustomDomain(
         public val domain: String,
     ) : Option()
@@ -36,7 +36,7 @@ public sealed class Option {
         public val method: DeliveryMethod,
     ) : Option()
 
-    /** Lets the creative size itself to the container. */
+    /** Lets the creative adapt to the size of its container. */
     public data class Responsive(
         public val enabled: Boolean,
     ) : Option()
@@ -51,12 +51,12 @@ public sealed class Option {
         public val dimension: ResponsiveDimension,
     ) : Option()
 
-    /** Sizes the server may choose from, such as `300x250`. */
+    /** Sizes the ad server can choose from, such as `300x250`. */
     public data class AdaptiveSizes(
         public val sizes: List<String>,
     ) : Option()
 
-    /** Identifies the hosting app to the ad server. */
+    /** Identifies your app to the ad server. */
     public data class InApp(
         public val value: String,
     ) : Option()
@@ -66,18 +66,18 @@ public sealed class Option {
         public val enabled: Boolean,
     ) : Option()
 
-    /** Contextual content passed to the creative. */
+    /** Contextual content to pass to the creative. */
     public data class Content(
         public val value: String,
     ) : Option()
 
-    /** Any further options the ad server accepts. */
+    /** Any other options the ad server supports. */
     public data class Custom(
         public val values: Map<String, OptionValue>,
     ) : Option()
 }
 
-/** The parameters the option contributes, in the order the ad server expects them. */
+/** The option's request parameters, in the order the ad server expects. */
 internal val Option.queryItems: List<Pair<String, OptionValue>>
     get() =
         when (this) {
@@ -100,10 +100,10 @@ internal val Option.queryItems: List<Pair<String, OptionValue>>
             is Option.Custom -> values.map { it.key to it.value }
         }
 
-/** The domain the tag is served from. */
+/** The domain to request ads from. */
 internal val List<Option>.domain: String
     get() = filterIsInstance<Option.CustomDomain>().firstOrNull()?.domain ?: Constants.ADS_DOMAIN
 
-/** Whether a domain was chosen explicitly. */
+/** Whether a custom domain is set. */
 internal val List<Option>.hasCustomDomain: Boolean
     get() = any { it is Option.CustomDomain }

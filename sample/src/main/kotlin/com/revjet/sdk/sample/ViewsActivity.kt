@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -14,6 +15,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.graphics.Insets
 import com.revjet.sdk.DebugMode
@@ -33,6 +35,7 @@ class ViewsActivity :
     RevJetTagViewListener {
     private lateinit var tag: Tag
     private lateinit var tagView: RevJetTagView
+    private lateinit var clickIndicator: ProgressBar
 
     private val images = Executors.newSingleThreadExecutor()
 
@@ -53,6 +56,13 @@ class ViewsActivity :
 
         tagView = RevJetTagView(this, tag, listener = this)
         tagView.mount(container, MountPreset.Bottom(Insets.of(16, 0, 16, 16)))
+
+        // Centered on the screen, away from the ad: covering the ad would lower its viewability
+        clickIndicator = ProgressBar(this).apply { visibility = View.GONE }
+        container.addView(
+            clickIndicator,
+            FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER),
+        )
     }
 
     override fun onDestroy() {
@@ -62,11 +72,31 @@ class ViewsActivity :
         super.onDestroy()
     }
 
+    override fun onClickStart(
+        view: RevJetTagView,
+        tag: Tag,
+    ) {
+        Log.d(LOG_TAG, "Click started: ${tag.tag}")
+        clickIndicator.visibility = View.VISIBLE
+    }
+
+    override fun onError(
+        view: RevJetTagView,
+        error: Throwable,
+        tag: Tag,
+    ) {
+        Log.w(LOG_TAG, "Ad error: ${tag.tag}: ${error.message}", error)
+        clickIndicator.visibility = View.GONE
+    }
+
     override fun onClick(
         view: RevJetTagView,
         url: Uri,
         tag: Tag,
     ) {
+        Log.d(LOG_TAG, "Click resolved: ${tag.tag} to $url")
+        clickIndicator.visibility = View.GONE
+
         AlertDialog
             .Builder(this)
             .setTitle("Open URL?")
@@ -153,4 +183,8 @@ class ViewsActivity :
         TypedValue
             .applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics)
             .toInt()
+
+    private companion object {
+        const val LOG_TAG = "RevJetSample"
+    }
 }

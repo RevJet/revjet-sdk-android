@@ -1,6 +1,6 @@
 package com.revjet.sdk
 
-/** Keeps test runs out of production statistics. Only for development. */
+/** Keeps test traffic out of production statistics. Use it only during development. */
 public enum class DebugMode(
     internal val value: String,
 ) {

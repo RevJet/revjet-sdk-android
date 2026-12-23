@@ -1,7 +1,7 @@
 package com.revjet.sdk
 
 internal object Constants {
-    /** The domain ads are served from unless an [Option.CustomDomain] overrides it. */
+    /** The default ad server domain. Override it with [Option.CustomDomain]. */
     const val ADS_DOMAIN = "ads.revjet.com"
     const val HTTPS = "https"
 }

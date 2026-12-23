@@ -3,15 +3,14 @@ package com.revjet.sdk.internal
 import android.graphics.RectF
 
 /**
- * How much of a view the user can see.
+ * How much of a view is visible, in the form MRAID reports it.
  *
- * Measured in density-independent pixels, which is what MRAID expects. Android measures in
- * pixels, so the conversion happens where this is produced.
+ * Uses dp, as MRAID requires. The values are converted from pixels when they are measured.
  */
 internal data class ExposureData(
-    /** From 0 for out of sight, to 100 for wholly visible. */
+    /** The visible percentage, from 0 to 100. */
     val exposedPercentage: Float,
-    /** The visible part of the view, from the view's own top-left corner, or `null` when there is none. */
+    /** The visible area relative to the view's top-left corner, or `null` if nothing is visible. */
     val visibleRectangle: RectF? = null,
 ) {
     val isHalfVisible: Boolean get() = exposedPercentage >= 50f
